@@ -29,8 +29,23 @@ On a phone, use the on-screen pads.
 - **Pacing:** Sprint burns energy about 50% faster than Race. Sprint the whole 50; in a 200 or longer, save it for the end.
 - **Walls:** You leave the wall faster than you can swim. Break out as that speed fades, and before 15 m, or you are disqualified. Breaststroke surfaces automatically.
 - **False starts:** Any press before the beep is a disqualification.
-- **Career:** Each season is 14 days of training and dual meets, then a championship. Training builds speed, endurance, technique and walls but adds fatigue, so taper before the meet. A gold moves you up: Conference, Nationals, Worlds, The Games.
-- **Muscle fiber:** Fast twitch gains speed quicker, slow twitch gains endurance quicker, combo gains a little extra in both.
+- **Career:** Each season is 14 days, then a championship. Every day you choose one of three real practice sets, or rest, or race a dual meet. Then you choose dinner. Sometimes a story event needs a decision. A gold moves you up: Conference, Nationals, Worlds, The Games.
+- **Levels:** Practice and racing earn XP. Each level is a choice of three permanent perks. A named rival meets you in lane 5 all career.
+
+### The training model
+
+You never see your fitness during a season. You see what a coach sees: morning pulse, legs, mood and the stopwatch, all a little noisy. After the championship you can open the real curves.
+
+- **Specificity (SAID):** you adapt to the pace you train, by race distance.
+- **Fitness and fatigue:** both rise with training, but fatigue fades in days and fitness in weeks. Form is the difference.
+- **Supercompensation:** work is banked first and turns into fitness overnight, more slowly when you are tired.
+- **Accommodation:** repeating the same stimulus pays less each time.
+- **Interference:** heavy endurance work blunts speed work the next day.
+- **Reversibility:** untrained qualities fade, top speed first.
+- **Overreaching:** stay too tired and you get sick.
+- **Nutrition:** carbohydrate for tomorrow's work or race, protein to build on today, greens to recover.
+- **Fiber type:** fast twitch gains speed quicker, slow twitch endurance, combo a little extra in both.
+
 - **Events:** 14, from the 50 freestyle to the 1500, plus butterfly, backstroke, breaststroke and individual medley. In events of 400 m and up, each length you swim counts as two or three.
 
 Progress is saved in your browser.
@@ -39,12 +54,13 @@ Progress is saved in your browser.
 
 | File | Contents |
 | --- | --- |
-| `sim.js` | Race engine, rivals and season rules. No graphics |
+| `sim.js` | Race engine and rivals. No graphics |
+| `career.js` | Training model, meals, story events, levels and perks |
 | `scene.js` | Pool, water, crowd, swimmers and camera (three.js) |
 | `game.js` | Menus, input, sound and the main loop |
-| `tests/sim.test.js` | Checks that every event is winnable and that pacing, timing and taper matter |
+| `tests/` | Checks that every event is winnable and that pacing, specificity and taper behave as they should |
 
-Run the tests with `node --test tests/sim.test.js`.
+Run the tests with `node --test tests/*.test.js`.
 
 ## License
 

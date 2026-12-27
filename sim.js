@@ -1,4 +1,4 @@
-/* Race engine and season rules. No graphics here, so it runs in Node for tests. */
+/* Race engine. No graphics here, so it runs in Node for tests. */
 (function (root) {
 'use strict';
 
@@ -47,10 +47,10 @@ const LIMIT = 15;          // surfacing rule
 /* Fastest and slowest rival as a multiple of par. */
 const LEVELS = {
   dual:       { name: 'Dual meet',                fast: 1.105, slow: 1.20 },
-  conference: { name: 'Conference Championships', fast: 1.072, slow: 1.15 },
-  nationals:  { name: 'National Championships',   fast: 1.048, slow: 1.105 },
-  worlds:     { name: 'World Championships',      fast: 1.030, slow: 1.075 },
-  games:      { name: 'The Games',                fast: 1.018, slow: 1.055 },
+  conference: { name: 'Conference Championships', fast: 1.064, slow: 1.14 },
+  nationals:  { name: 'National Championships',   fast: 1.040, slow: 1.095 },
+  worlds:     { name: 'World Championships',      fast: 1.022, slow: 1.065 },
+  games:      { name: 'The Games',                fast: 1.010, slow: 1.045 },
 };
 const TIERS = ['conference', 'nationals', 'worlds', 'games'];
 const RIVALS = ['K. Okafor', 'M. Lindqvist', 'T. Baptiste', 'J. Moreau', 'R. Tanaka', 'D. Whitlock', 'A. Ferreira',
@@ -67,12 +67,15 @@ class Race {
   constructor(o) {
     this.ev = typeof o.event === 'string' ? EVENTS.find(e => e.id === o.event) : o.event;
     this.stats = o.stats; this.specialty = o.specialty; this.fatigue = o.fatigue || 0;
+    this.perks = o.perks || []; this.confidence = o.confidence ?? 50;
     const ev = this.ev;
     this.total = ev.lengths * 50;
     const k = o.k || calibration(ev);
     this.V = k * this.total / (ev.par / ev.mult)
-      * (0.90 + 0.01 * rating(this.stats, ev, this.specialty)) * (1 - 0.03 * this.fatigue / 100);
-    this.capacity = 0.86 + 0.022 * this.stats.endurance - 0.10 * this.fatigue / 100;
+      * (0.90 + 0.01 * rating(this.stats, ev, this.specialty)) * (1 - 0.045 * this.fatigue / 100) * (1 + 0.02 * ((o.pace ?? 40) - 40) / 100);
+    this.capacity = 0.86 + 0.022 * this.stats.endurance - 0.10 * this.fatigue / 100
+      + (o.fuel || 0) + (this.has('engine') ? 0.05 : 0);
+    this.wallSlack = this.has('walls') ? 0.04 : 0;
     this.energy = 1;
     this.d = 0; this.v = 0; this.t = 0;       // pool metres, pool m/s, pool seconds since the gun
     this.state = 'set'; this.gear = 2; this.drive = 0;
@@ -80,8 +83,9 @@ class Race {
     this.quality = 1; this.wallPress = null; this.dwell = 0;
     this.reaction = null; this.splits = []; this.dq = null; this.finish = null;
     this.events = [];
-    this.rivals = o.level ? makeRivals(this.ev, LEVELS[o.level]) : [];
+    this.rivals = o.level ? makeRivals(this.ev, LEVELS[o.level], o.nemesis) : [];
   }
+  has(perk) { return this.perks.includes(perk); }
   get lap() { return Math.min(this.ev.lengths - 1, Math.floor(this.d / 50)); }
   get x() { return this.d - this.lap * 50; }
   get remaining() { return 50 - this.x; }
@@ -94,8 +98,9 @@ class Race {
   get clock() { return (this.finish ?? this.t) * this.ev.mult; }
   get base() { return this.V * (this.ev.stroke === 'Individual Medley' ? IM_SPEED[this.lap] : 1); }
   /* Half-width of the good zone as a share of the stroke; shrinks when the tank runs low. */
-  get window() { return (0.17 + 0.011 * this.stats.technique) * (this.energy < 0.2 ? 0.65 + 1.75 * this.energy : 1); }
-  get kickSpeed() { return this.base * (0.86 + 0.014 * this.stats.walls); }
+  get window() { return (0.17 + 0.011 * this.stats.technique) * (0.92 + 0.16 * this.confidence / 100)
+    * (this.has('metronome') ? 1.15 : 1) * (this.energy < 0.2 ? 0.65 + 1.75 * this.energy : 1); }
+  get kickSpeed() { return this.base * (0.86 + 0.014 * this.stats.walls + (this.has('kick') ? 0.03 : 0)); }
   get timeToWall() { return this.remaining / Math.max(0.3, this.v * this.ev.rate); }
   get swimSpeed() {
     const fade = 1 - 0.22 * clamp((0.15 - this.energy) / 0.15, 0, 1);
@@ -138,7 +143,7 @@ class Race {
     if (this.state === 'under') return this.breakout();
     if (this.state !== 'swim' || this.wallPress !== null || this.timeToWall > 1.0) return null;
     const err = Math.abs(this.timeToWall - WALL_IDEAL);
-    const q = err < 0.07 ? 1 : err < 0.15 ? 0.85 : err < 0.3 ? 0.6 : 0.3;
+    const q = err < 0.07 + this.wallSlack ? 1 : err < 0.15 + this.wallSlack ? 0.85 : err < 0.3 ? 0.6 : 0.3;
     this.wallPress = q;
     const label = q === 1 ? 'Perfect' : q > 0.8 ? 'Good' : this.timeToWall > WALL_IDEAL ? 'Too early' : 'Late';
     this.emit('wall', { q, label, finish: this.lastLap });
@@ -176,7 +181,7 @@ class Race {
       let target = this.swimSpeed;
       if (this.wallPress !== null) target *= this.lastLap ? 0.75 + 0.6 * this.wallPress : 0.8 + 0.25 * this.wallPress;
       this.v += (target - this.v) * (1 - Math.exp(-3.2 * dt));
-      this.useEnergy(GEAR_COST[this.gear], dt);
+      this.useEnergy(GEAR_COST[this.gear] * (this.lastLap && this.has('closer') ? 0.85 : 1), dt);
     }
     const edge = (lap + 1) * 50, next = this.d + this.v * dt;
     if (next < edge) { this.d = next; return; }
@@ -194,15 +199,16 @@ class Race {
   useEnergy(cost, dt) {
     const share = this.v * dt / this.total;
     this.energy = Math.max(0, this.energy - share * cost * (TANK_SCALE[this.ev.dist] || 1) / this.capacity);
+    if (this.energy <= 0 && this.has('wind') && !this.windUsed) { this.windUsed = true; this.energy = 0.1; this.emit('wind'); }
   }
 
   standings() {
-    const rows = this.rivals.map(r => ({ name: r.name, lane: r.lane, d: r.distance(this.t), time: r.time * this.ev.mult, done: this.t >= r.time }));
+    const rows = this.rivals.map(r => ({ name: r.name, nemesis: r.nemesis, lane: r.lane, d: r.distance(this.t), time: r.time * this.ev.mult, done: this.t >= r.time }));
     rows.push({ you: true, lane: 4, d: this.d, time: this.finish === null ? Infinity : this.finish * this.ev.mult, done: this.finish !== null, dq: this.dq });
     return rows.sort((a, b) => (a.dq ? 1 : 0) - (b.dq ? 1 : 0) || b.done - a.done || (a.done ? a.time - b.time : b.d - a.d));
   }
   results() {
-    const rows = this.rivals.map(r => ({ name: r.name, lane: r.lane, time: r.time * this.ev.mult }));
+    const rows = this.rivals.map(r => ({ name: r.name, nemesis: r.nemesis, lane: r.lane, time: r.time * this.ev.mult }));
     rows.push({ you: true, lane: 4, time: this.dq ? Infinity : this.finish * this.ev.mult, dq: this.dq });
     rows.sort((a, b) => a.time - b.time);
     rows.forEach((r, i) => { r.place = r.dq ? null : i + 1; });
@@ -236,12 +242,13 @@ class Rival {
     return (i + f + b * f * (1 - f) * (1 - f)) * 50;
   }
 }
-function makeRivals(ev, level) {
-  const names = RIVALS.slice().sort(() => Math.random() - 0.5);
+function makeRivals(ev, level, nemesis) {
+  const names = RIVALS.filter(n => n !== nemesis).sort(() => Math.random() - 0.5);
+  if (nemesis) names.unshift(nemesis);
   /* Fastest seeds swim beside you, as in a real final. */
   return [5, 3, 6, 2, 7, 1, 8].map((lane, i) => {
     const f = level.fast + (level.slow - level.fast) * i / 6 + rand(-0.006, 0.006);
-    return new Rival(ev, ev.par * f, lane, names[i]);
+    const r = new Rival(ev, ev.par * f, lane, names[i]); r.nemesis = !!nemesis && i === 0; return r;
   });
 }
 
@@ -279,42 +286,6 @@ function calibration(ev) {
   return (cache[ev.id] = hi);
 }
 
-/* ---------- Season ---------- */
-const SEASON_DAYS = 14;
-const TRAINING = {
-  sprint:    { name: 'Sprint set',    stat: 'speed',     fatigue: 15, gain: 0.85, note: '16 x 25 all out' },
-  distance:  { name: 'Distance set',  stat: 'endurance', fatigue: 16, gain: 0.85, note: '5 x 400 at threshold' },
-  technique: { name: 'Drill work',    stat: 'technique', fatigue: 6,  gain: 0.65, note: 'Wider timing zone' },
-  walls:     { name: 'Walls',         stat: 'walls',     fatigue: 11, gain: 0.8,  note: 'Faster underwaters' },
-  rest:      { name: 'Rest day',      stat: null,        fatigue: -24, gain: 0,   note: 'Clears fatigue' },
-};
-function newCareer(name, specialty, fiber, look) {
-  const stats = { speed: 4, endurance: 4, technique: 4, walls: 4 };
-  if (fiber === 'fast') { stats.speed += 1; stats.endurance -= 0.5; }
-  if (fiber === 'slow') { stats.endurance += 1; stats.speed -= 0.5; }
-  return { v: 1, name, specialty, fiber, look, stats, fatigue: 20, days: SEASON_DAYS, season: 1, tier: 0, best: {}, medals: [0, 0, 0], champs: null };
-}
-function trainingGain(c, id) {
-  const t = TRAINING[id]; if (!t.stat) return 0;
-  let m = 1;
-  if (c.fiber === 'fast' && id === 'sprint') m = 1.5;
-  if (c.fiber === 'slow' && id === 'distance') m = 1.5;
-  if (c.fiber === 'combo' && (id === 'sprint' || id === 'distance')) m = 1.2;
-  const room = clamp((10 - c.stats[t.stat]) / 5, 0, 1);
-  return Math.min(10 - c.stats[t.stat], t.gain * m * room * (1 - 0.7 * c.fatigue / 100));
-}
-function train(c, id) {
-  const gain = trainingGain(c, id), t = TRAINING[id];
-  if (t.stat) c.stats[t.stat] += gain;
-  c.fatigue = clamp(c.fatigue + t.fatigue, 0, 100);
-  c.days = Math.max(0, c.days - 1);
-  return gain;
-}
-function nextSeason(c, won) {
-  if (won && c.tier < TIERS.length - 1) c.tier++;
-  c.season++; c.days = SEASON_DAYS; c.fatigue = 20; c.champs = null;
-}
-
 function formatTime(s) {
   if (!isFinite(s)) return 'DQ';
   const c = Math.floor(s * 100 + 1e-6), m = Math.floor(c / 6000), r = c % 6000;
@@ -322,7 +293,7 @@ function formatTime(s) {
   return m ? m + ':' + sec.padStart(5, '0') : sec;
 }
 
-const api = { EVENTS, STROKES, GEARS, LEVELS, TIERS, TRAINING, SEASON_DAYS, WALL_IDEAL, AIR, LIMIT, MAX_STATS,
-  Race, Rival, simulate, autopilot, calibration, newCareer, train, trainingGain, nextSeason, formatTime, clamp, rand };
+const api = { EVENTS, STROKES, GEARS, LEVELS, TIERS, RIVALS, WALL_IDEAL, AIR, LIMIT, MAX_STATS,
+  Race, Rival, simulate, autopilot, calibration, formatTime, clamp, rand };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sim = api;
 })(typeof self !== 'undefined' ? self : this);

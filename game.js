@@ -1,6 +1,6 @@
 /* Menus, input, sound and the loop that joins sim.js to scene.js. */
 {
-const $ = id => document.getElementById(id), S = Sim, ui = $('ui');
+const $ = id => document.getElementById(id), S = Sim, C = Career, ui = $('ui');
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const ord = n => n + (['th', 'st', 'nd', 'rd'][n] || 'th');
 const evName = e => e.dist + ' ' + (e.stroke === 'Individual Medley' ? 'IM' : e.stroke);
@@ -15,6 +15,7 @@ try { world = new World($('gl')); } catch (e) {
 }
 let save = { career: null, sound: true, view: 'tv', seen: false, quick: { event: 'free100', level: 'conference' } };
 try { save = Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { /* play without saving */ }
+if (save.career) C.upgrade(save.career);
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* storage blocked */ } };
 world.view = save.view;
 
@@ -66,7 +67,7 @@ function press(kind) {                    // 'L', 'R' or 'A'
     r.dq = 'False start'; r.state = 'out'; G.mode = 'race'; onEvent({ type: 'dq' }); return;
   }
   // Swimmers leave the block about 0.4 s after the hand would move, so times read like real ones.
-  if (r.state === 'set') { r.launch(.4 + Math.max(.1, G.t)); return; }
+  if (r.state === 'set') { r.launch((r.has('hands') ? .32 : .4) + Math.max(.1, G.t)); return; }
   if (kind === 'A') r.pressWall(); else r.pressStroke(kind);
 }
 function gear(n) { if (G && !paused) { G.race.shiftGear(n); tone(n > 0 ? 520 : 390, .06, .12, 'triangle'); } }
@@ -83,6 +84,7 @@ function onEvent(e) {
     const place = r.standings().findIndex(x => x.you) + 1; say(ord(place) + '  ' + S.formatTime(r.clock)); G.callOff = 0;
     G.mode = 'finish'; G.t = 0; world.splash(r.lap % 2 ? .5 : 49.5, -1.25, 70, 3); wash(1.6, .4, 2600); world.hype.value = place <= 3 ? 1 : .5; tone(1000, .35, .2, 'square');
   }
+  if (e.type === 'wind') { judge('Second wind', 1); tone(700, .4, .2, 'triangle'); }
   if (e.type === 'dq') { say('Disqualified'); G.mode = 'finish'; G.t = 0; tone(140, .8, .3, 'square'); }
 }
 function strokeCycle(r) { const n = r.strokes + Math.min(r.phase, 1); return r.alternating ? n / 2 : n; }
@@ -128,9 +130,9 @@ let leader = 0;
 function board(force) {
   if (!force && (G.boardAt -= 1) > 0) return; G.boardAt = 8;
   const r = G.race, rows = r.standings(), top = rows[0], v = r.base; leader = top.lane;
-  const list = rows.map((x, i) => ({ you: x.you, name: x.you ? G.o.name : x.name,
+  const list = rows.map((x, i) => ({ you: x.you, riv: x.nemesis, name: x.you ? G.o.name : x.name,
     right: x.dq ? 'DQ' : x.done ? S.formatTime(x.time) : i === 0 ? (r.t > 1 ? 'Leader' : '') : r.t > 1 ? '+' + ((top.d - x.d) / v * r.ev.mult).toFixed(1) : '' }));
-  $('board').innerHTML = list.map((x, i) => `<li${x.you ? ' class="you"' : ''}><b>${i + 1}</b><span>${esc(x.name)}</span><em style="font-style:normal">${x.right}</em></li>`).join('');
+  $('board').innerHTML = list.map((x, i) => `<li class="${x.you ? 'you' : x.riv ? 'riv' : ''}"><b>${i + 1}</b><span>${esc(x.name)}</span><em style="font-style:normal">${x.right}</em></li>`).join('');
   world.drawBoard(evName(r.ev).toUpperCase() + '   ' + S.formatTime(r.clock), list);
 }
 const touch = matchMedia('(pointer:coarse)').matches; document.body.classList.toggle('touch', touch);
@@ -143,7 +145,7 @@ function hud() {
   gearEls.forEach((g, i) => g.classList.toggle('on', i === r.gear));
   let hint = '', pos = 0, z0 = 0, zw = 0, cls = '', hotA = false, next = '';
   const pct = v => (v * 100).toFixed(2) + '%', any = touch ? 'Tap L or R' : '← or →';
-  if (G.mode === 'intro') hint = r.stats && G.o.fatigue > 45 ? 'Heavy legs today: you are racing tired' : 'Lane 4. ' + (touch ? 'Tap' : 'Press space') + ' to skip';
+  if (G.mode === 'intro') hint = r.stats && G.o.fatigue > 48 ? 'Heavy legs today: you are racing tired' : 'Lane 4. ' + (touch ? 'Tap' : 'Press space') + ' to skip';
   else if (G.mode === 'mark') { hint = 'Hold still. Go on the beep'; hotA = true; }
   else if (st === 'set' || st === 'block') { hint = touch ? 'Tap anything to dive' : 'Space to dive'; hotA = true; }
   else if (st === 'air' || st === 'under') {
@@ -154,7 +156,7 @@ function hud() {
   } else if (st === 'swim') {
     if (r.timeToWall < 1.0 || r.wallPress !== null) {
       const tt = r.wallPress === null ? r.timeToWall : G.frozen; if (r.wallPress === null) G.frozen = tt;
-      cls = 'wall'; pos = 1 - tt; z0 = 1 - S.WALL_IDEAL - .15; zw = .3; hotA = r.wallPress === null; hint = touch ? (r.lastLap ? 'Tap Touch in the green' : 'Tap Turn in the green') : 'Space' + (r.lastLap ? ' to touch' : ' to turn');
+      cls = 'wall'; pos = 1 - tt; z0 = 1 - S.WALL_IDEAL - .15 - r.wallSlack; zw = .3 + 2 * r.wallSlack; hotA = r.wallPress === null; hint = touch ? (r.lastLap ? 'Tap Touch in the green' : 'Tap Turn in the green') : 'Space' + (r.lastLap ? ' to touch' : ' to turn');
     } else {
       const w = r.window; pos = Math.min(1, r.phase / 1.45); z0 = (1 - w) / 1.45; zw = 2 * w / 1.45;
       next = r.alternating ? r.nextSide : 'LR'; hint = touch ? 'Tap ' + (next === 'LR' ? 'either side' : next) + ' in the green' : (next === 'LR' ? '← or →' : next === 'L' ? '←' : '→') + ' in the green';
@@ -182,7 +184,7 @@ const swatch = (key, cur) => `<div class="sw">${LOOKS[key].map((c, i) => `<butto
 
 function home() {
   clearPool(); const c = save.career;
-  show(`<h1>Poolside<br>Prodigy</h1><p class="lead">Time your strokes, hit your walls and peak on the right day.</p>
+  show(`<h1>Poolside<br>Prodigy</h1><p class="lead">Train, eat, race and peak on the right day.</p>
     <div class="row">${c ? btn('go', 'Continue season') : ''}${btn('new', 'New career', !!c)}${btn('quick', 'Quick race', true)}${btn('help', 'How to swim', true)}</div>`, 'bare',
   { go: hub, new: () => (c ? confirmNew() : create()), quick, help: () => help(home) });
 }
@@ -197,6 +199,7 @@ function help(back) {
     <dt>Underwater</dt><dd>You leave the wall faster than you can swim. Break out with a stroke when that speed fades, and before 15 m or you are disqualified.</dd>
     <dt><kbd>C</kbd> <kbd>M</kbd> <kbd>P</kbd></dt><dd>Camera, sound, pause.</dd></dl>
     <h3>Pacing</h3><p>In a 50, sprint the whole way. In a 200 or longer, hold Race and sprint only when the tank will last to the wall. The green line on the water is record pace.</p>
+    <h3>Career</h3><p>One practice and one dinner a day. Your body adapts to the pace you train, so sprint sets will not win you a 1500. Work only counts once you recover from it. Repeat the same thing daily and it stops working; ignore something and it fades, top speed first. Dig too deep and you get sick. None of this is shown to you until the season is over.</p><p>XP levels you up, and each level is a new perk.</p>
     <p>On a phone, use the L and R pads, with the middle pad to dive, turn and touch. In longer races each length you swim counts as two or three.</p>
     <div class="row">${btn('ok', 'Got it')}</div>`, '', { ok: back });
 }
@@ -209,62 +212,147 @@ function create(d) {
     <div class="two"><div><h3>Skin</h3>${swatch('skin', d.skin)}</div><div><h3>Cap</h3>${swatch('cap', d.cap)}</div></div>
     <div class="row">${btn('ok', 'Start training')}${btn('back', 'Back', true)}</div>`, '',
   { specialty: set('specialty'), fiber: set('fiber'), skin: set('skin'), cap: set('cap'), back: home,
-    ok: () => { keep(); save.career = S.newCareer(d.name.trim() || 'Rookie', d.specialty, d.fiber, { skin: d.skin, cap: d.cap }); store(); hub(); } });
+    ok: () => { keep(); save.career = C.newCareer(d.name.trim() || 'Rookie', d.specialty, d.fiber, { skin: d.skin, cap: d.cap }); store(); welcome(); } });
 }
-const stat = (n, v, max, cls) => `<div class="stat ${cls || ''}"><span>${n}</span><div class="bar"><i style="width:${v / max * 100}%"></i></div><b>${max === 10 ? v.toFixed(1) : Math.round(v)}</b></div>`;
-const statBars = c => stat('Speed', c.stats.speed, 10) + stat('Endurance', c.stats.endurance, 10) + stat('Technique', c.stats.technique, 10) + stat('Walls', c.stats.walls, 10) + stat('Fatigue', c.fatigue, 100, 'fat');
+const LABEL = { xp: 'XP' };
+/* Only XP is ever shown as a number. Everything physical has to be read from the signs. */
+const tags = e => (e.xp ? `<em class="good">+${Math.round(e.xp)} XP</em>` : '');
+const watchText = w => (w ? S.formatTime(w.time) : '');
+function signs(c) {
+  const g = c.signs, w = Object.entries(c.watch);
+  return `<div class="signs" aria-label="What you can see"><div><span>Pulse</span><b>${g.pulse}</b></div><div><span>Legs</span><b>${g.legs}</b></div><div><span>Mood</span><b>${g.mood}</b></div>${w.map(([k, t]) => `<div><span>${k}</span><b>${S.formatTime(t)}</b></div>`).join('')}</div>`;
+}
+const card = (a, name, note, foot, extra) => `<button class="card" data-a="${a}"><strong>${name}</strong>${extra ? `<span class="kind">${extra}</span>` : ''}<span class="nt">${note}</span>${foot ? `<span class="tags">${foot}</span>` : ''}</button>`;
+const badge = c => `<div class="badge"><span>Level ${c.level} ${C.title(c)}</span><div class="bar"><i style="width:${c.xp / C.xpNeeded(c.level) * 100}%"></i></div></div>`;
 const medalText = m => ['gold', 'silver', 'bronze'].map((n, i) => m[i] ? m[i] + ' ' + n : '').filter(Boolean).join(', ') || 'none yet';
+const meetName = c => S.LEVELS[S.TIERS[c.tier]].name;
+const setTags = s => s.type === 'rest' ? '' : `<em>${C.effort(s)}</em>` + (C.target(s) ? `<em>For ${C.target(s)}</em>` : '');
+const KIND = { speed: 'Speed', endurance: 'Endurance', technique: 'Technique', walls: 'Walls', dryland: 'Dryland', taper: 'Taper', rest: 'Recovery' };
 
-function hub(note) {
-  clearPool(); const c = save.career, meet = S.LEVELS[S.TIERS[c.tier]].name; if (c.days <= 0) return champs();
-  const best = S.EVENTS.filter(e => c.best[e.id]).map(e => `${evName(e)} ${S.formatTime(c.best[e.id])}`).join(', ');
-  show(`<h2>${esc(c.name)}</h2><p>Season ${c.season}. ${c.days} day${c.days === 1 ? '' : 's'} to the ${meet}.</p>
+function welcome() {
+  const c = save.career;
+  show(`<h2>Day one</h2><p>You have 14 days until the ${meetName(c)}. Each day, pick a practice and pick a dinner. Now and then something comes up and you decide how to handle it.</p>
+    <p>You will never see your fitness as a number. No coach does. Read the signs: your morning pulse (low is fresh), your legs and the stopwatch. A slow practice might mean you are losing fitness, or that you are buried under good work.</p>
+    <p>You get better at exactly what you train, and only once you recover from it.</p>
+    <p><strong>${c.rival}</strong> is the swimmer to beat. You will see each other in lane 5 at every meet, all career.</p><div class="row">${btn('ok', 'Hit the water')}</div>`, '', { ok: hub });
+}
+/* The career always resumes where it stopped: perk, dinner, story, championship or a new day. */
+function hub() {
+  clearPool(); const c = save.career;
+  const offer = C.perkOffer(c); store();
+  if (offer) return perks(offer);
+  if (c.phase === 'dinner') return dinner();
+  if (c.phase === 'story') return story();
+  if (c.days <= 0) return champs();
+  const sets = c.offer.concat('rest').map(C.setById);
+  show(`<div class="top"><h2>${esc(c.name)}</h2>${badge(c)}</div>
+    <p class="when"><b>${c.days} day${c.days === 1 ? '' : 's'}</b> to the ${meetName(c)}.</p>
     <div class="days">${Array.from({ length: 15 }, (_, i) => `<i class="${i === 14 ? 'meet' : i < 14 - c.days ? 'past' : ''}"></i>`).join('')}</div>
-    <div class="two"><div>${statBars(c)}</div><div><p class="note" aria-live="polite">${note && typeof note === 'string' && note !== 'undefined' ? note : c.days <= 3 && c.fatigue > 35 ? 'Time to taper. Rest up before the meet.' : 'Pick one session a day.'}</p><p>Medals: ${medalText(c.medals)}.${best ? '<br>Best times: ' + best + '.' : ''}</p></div></div>
-    <h3>Today</h3>${pick('train', Object.entries(S.TRAINING).map(([id, t]) => [id, t.name, t.stat ? `+${S.trainingGain(c, id).toFixed(1)} ${t.stat}, +${t.fatigue} fatigue` : `${t.fatigue} fatigue`]))}
-    <div class="row">${btn('dual', 'Race a dual meet')}${btn('help', 'How to swim', true)}${btn('home', 'Menu', true)}</div>`, 'wide',
-  { train: id => { const g = S.train(c, id), t = S.TRAINING[id]; store(); hub(t.stat ? `${t.note}. ${t.stat[0].toUpperCase() + t.stat.slice(1)} up ${g.toFixed(1)}.` : 'Slept in. Fatigue down.'); },
-    dual: () => events('Dual meet', 'Takes one day and adds 10 fatigue. Racing builds a little of everything.', [], e => {
-      c.days--; const f = c.fatigue; c.fatigue = Math.min(100, c.fatigue + 10); for (const k in c.stats) c.stats[k] = Math.min(10, c.stats[k] + .15); store(); careerRace(e, 'dual', f, hub);
-    }, hub), help: () => help(hub), home });
+    ${signs(c)}<h3>Today's practice</h3><div class="cards">${sets.map(s => card('set:' + s.id, s.name, s.note, setTags(s), KIND[s.type])).join('')}</div>
+    <div class="row">${btn('dual', 'Dual meet')}${btn('me', 'Swimmer', true)}${btn('home', 'Menu', true)}</div>`, 'wide hub',
+  { set: id => { C.practice(c, id); store(); hub(); }, me: profile, home,
+    dual: () => events('Dual meet', 'Racing replaces practice today. It earns XP and sharpens you for that distance, but it takes something out of you.', [], e => {
+      const o = C.raceOptions(c, e); C.dualMeet(c, e); store(); careerRace(e, 'dual', o, hub); }, hub) });
+}
+function dinner() {
+  const c = save.career, w = c.today.watch;
+  const read = !w ? '' : `<div class="watch"><span>${w.kind}</span><b>${S.formatTime(w.time)}</b><span>${w.diff === null ? 'First one on the watch' : Math.abs(w.diff) < .02 ? 'Same as last time' : Math.abs(w.diff).toFixed(2) + (w.diff < 0 ? ' faster' : ' slower') + ' than last time'}</span></div>`;
+  show(`<h2>${c.today.name}</h2>${read || '<p>In the books.</p>'}<h3>What's for dinner?</h3><div class="cards one">${C.MEALS.map(m => card('eat:' + m.id, m.name, m.note + (C.bored(c, m.id) ? '. Third night running, so it does half as much' : ''))).join('')}</div>`, '', { eat: id => { C.dinner(c, id); store(); hub(); } });
+}
+function story() {
+  const c = save.career, s = C.STORY.find(x => x.id === c.story), fill = t => t.replace(/\{rival\}/g, c.rival);
+  const foot = o => Array.isArray(o[1]) ? '<em>Could go either way</em>' : tags(o[1]);
+  show(`<h2>${fill(s.title)}</h2><p>${fill(s.text)}</p><div class="cards one">${card('pick:a', s.a[0], '', foot(s.a))}${card('pick:b', s.b[0], '', foot(s.b))}</div>`, '',
+  { pick: side => { const r = C.choose(c, side); store(); show(`<h2>${fill(s.title)}</h2><p>${r.text}</p>${r.effect.xp ? `<p class="tags">${tags(r.effect)}</p>` : ''}<div class="row">${btn('ok', 'Next day')}</div>`, '', { ok: hub }); } });
+}
+function perks(offer) {
+  const c = save.career; tone(880, .5, .12, 'triangle');
+  show(`<h2>Level up</h2><p>You are level ${c.level - c.points + 1}. Choose a perk. You keep it for your whole career.</p><div class="cards one">${offer.map(p => card('perk:' + p, C.PERKS[p].name, C.PERKS[p].note)).join('')}</div>`, '',
+  { perk: p => { C.takePerk(c, p); store(); hub(); } });
+}
+function profile() {
+  const c = save.career, [w, l] = c.h2h, best = S.EVENTS.filter(e => c.best[e.id]);
+  show(`<div class="top"><h2>${esc(c.name)}</h2>${badge(c)}</div><p>Season ${c.season}. ${c.specialty}, ${{ fast: 'fast twitch', combo: 'combo fiber', slow: 'slow twitch' }[c.fiber]}. ${C.xpNeeded(c.level) - c.xp} XP to level ${c.level + 1}.</p>
+    <p>Medals: ${medalText(c.medals)}. ${w + l ? `Against ${c.rival}: ${w} won, ${l} lost.` : `Rival: ${c.rival}.`}</p>
+    <h3>Perks</h3>${c.perks.length ? `<dl>${c.perks.map(p => `<dt>${C.PERKS[p].name}</dt><dd>${C.PERKS[p].note}</dd>`).join('')}</dl>` : '<p>None yet. Practice and race to level up.</p>'}
+    ${best.length ? `<h3>Best times</h3><table>${best.map(e => `<tr><td>${evName(e)}</td><td></td><td>${S.formatTime(c.best[e.id])}</td></tr>`).join('')}</table>` : ''}
+    ${logTable(c)}<div class="row">${btn('back', 'Back')}${btn('help', 'How to swim', true)}</div>`, '', { back: hub, help: () => help(profile) });
 }
 function events(title, text, used, go, back) {
   const c = save.career;
   show(`<h2>${title}</h2><p>${text}</p>${S.STROKES.map(s => `<h3>${s}${c && c.specialty === s ? ' (your specialty)' : ''}</h3>${`<div class="opts">${S.EVENTS.filter(e => e.stroke === s).map(e => `<button data-a="ev:${e.id}" ${used.includes(e.id) ? 'disabled style="opacity:.4"' : ''}>${e.dist} m${c && c.best[e.id] ? `<small>Best ${S.formatTime(c.best[e.id])}</small>` : ''}</button>`).join('')}</div>`}`).join('')}
     <div class="row">${btn('back', 'Back', true)}</div>`, 'wide', { ev: id => go(S.EVENTS.find(e => e.id === id)), back });
 }
-function careerRace(ev, level, fatigue, next, onDone) {
-  const c = save.career, o = { event: ev, level, stats: Object.assign({}, c.stats), specialty: c.specialty, fatigue, name: c.name, look: c.look, title: evName(ev) };
-  o.done = race => {
-    let pb = false; if (!race.dq) { const t = race.clock; pb = !c.best[ev.id] || t < c.best[ev.id]; if (pb) c.best[ev.id] = t; }
-    if (onDone) onDone(race); store(); results(race, o, pb, next);
-  };
+function careerRace(ev, level, stats, next, onDone) {
+  const c = save.career, o = Object.assign({ event: ev, level, name: c.name, look: c.look, title: evName(ev) }, stats);
+  o.done = race => { const gain = C.afterRace(c, race, level); if (onDone) onDone(race); store(); results(race, o, gain.pb, next, gain); };
   o.quit = next; startRace(o);
+}
+/* The coach's notebook: only what could be written down on the day. */
+function logTable(c) {
+  const days = c.log.slice(1); if (!days.length) return '';
+  return `<h3>Training log</h3><table class="log">${days.map(d => `<tr><td>${d.day}</td><td>${d.set || 'Sick day'}</td><td>${watchText(d.watch)}</td></tr>`).join('')}</table>`;
+}
+/* After the season, open the hood. */
+function review() {
+  const c = save.career, L = c.log, names = { speed: 'Speed', endurance: 'Endurance', technique: 'Technique', walls: 'Walls' };
+  const peak = L.reduce((a, b) => (b.form > a.form ? b : a)), end = L[L.length - 1], left = C.STATS.reduce((a, k) => a + c.pending[k], 0), most = C.STATS.reduce((a, k) => a + Math.max(0, c.stats[k] - c.from[k]), 0);
+  const zone = { sprint: '50 and 100', mid: '200 and 400', dist: '800 and 1500' }, z = C.ZONES.slice().sort((a, b) => c.pace[b] - c.pace[a]);
+  const head = end.form >= peak.form - 2 ? 'You peaked on the right day.' : `You peaked on day ${peak.day}, not meet day.`;
+  const why = end.form >= peak.form - 2 ? '' : end.fat > 22 ? 'You were still carrying fatigue when the meet started. Back off sooner.' : 'You rested too long and fitness slipped away.';
+  show(`<h2>${head}</h2><p>${why} This is what was going on underneath all season. Form is your fitness with the tiredness taken off, and it is what you race with.</p>
+    <div class="legend"><span><i style="background:#0a78c2"></i>Fitness</span><span><i style="background:#7a3fb0"></i>Form</span><span><i style="background:#d8352a"></i>Fatigue</span></div>
+    <div id="chart" tabindex="0" role="img" aria-label="Fitness, form and fatigue by day"><svg></svg><div id="tipbox" hidden></div></div>
+    <div class="two"><div><h3>What you built</h3><table class="log">${C.STATS.map(k => `<tr><td>${names[k]}</td><td></td><td>${c.from[k].toFixed(1)} to ${c.stats[k].toFixed(1)}</td></tr>`).join('')}</table></div>
+    <div><h3>What it was for</h3><p>Your training suited the ${zone[z[0]]} best and the ${zone[z[2]]} least.</p>${left > .35 ? `<p>${Math.round(left / (left + most) * 100)}% of the work you did had not sunk in by the meet.</p>` : '<p>Nearly all the work you did had sunk in by the meet.</p>'}</div></div>
+    <details><summary>Numbers by day</summary><table class="log"><tr><td>Day</td><td>Practice</td><td>Fitness</td><td>Form</td><td>Fatigue</td></tr>${L.map(d => `<tr><td>${d.day}</td><td>${d.set || (d.day ? 'Sick day' : 'Start')}</td><td>${d.fit.toFixed(0)}</td><td>${d.form.toFixed(0)}</td><td>${d.fat.toFixed(0)}</td></tr>`).join('')}</table></details>
+    <div class="row">${btn('back', 'Back')}</div>`, 'wide', { back: summary });
+  drawCurves(L);
+}
+function drawCurves(L) {
+  const box = $('chart'), svg = box.querySelector('svg'), tip = $('tipbox'), H = 230, l = 30, rgt = 10, t = 10, b = 26; let W, at = L.length - 1;
+  const X = i => l + (W - l - rgt) * i / (L.length - 1), Y = v => t + (H - t - b) * (1 - v / 100), series = [['fat', '#d8352a', 'Fatigue'], ['fit', '#0a78c2', 'Fitness'], ['form', '#7a3fb0', 'Form']];
+  const draw = () => {
+    W = box.clientWidth; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
+    svg.innerHTML = [0, 25, 50, 75, 100].map(v => `<line x1="${l}" x2="${W - rgt}" y1="${Y(v)}" y2="${Y(v)}" stroke="#dbe8ec"/><text x="${l - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join('')
+      + L.map((d, i) => (d.day % 7 === 0 ? `<text x="${X(i)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === L.length - 1 ? 'end' : 'middle'}">${d.day === 14 ? 'Meet' : 'Day ' + d.day}</text>` : '')).join('')
+      + series.map(([k, c]) => `<polyline fill="none" stroke="${c}" stroke-width="${k === 'form' ? 3 : 2}" stroke-linejoin="round" points="${L.map((d, i) => X(i) + ',' + Y(d[k])).join(' ')}"/>`).join('') + '<g id="cross"></g>';
+  };
+  const point = i => { at = S.clamp(i, 0, L.length - 1); const d = L[at];
+    $('cross').innerHTML = `<line x1="${X(at)}" x2="${X(at)}" y1="${t}" y2="${H - b}" stroke="#062b3f"/>` + series.map(([k, c]) => `<circle cx="${X(at)}" cy="${Y(d[k])}" r="5" fill="${c}" stroke="#fff" stroke-width="2"/>`).join('');
+    tip.hidden = false; tip.innerHTML = `<b>${d.day ? 'Day ' + d.day : 'Start'}</b>${d.day ? `<span>${d.set || 'Sick day'}</span>` : ''}` + [series[1], series[2], series[0]].map(([k, c, n]) => `<span><i style="background:${c}"></i><b>${d[k].toFixed(0)}</b> ${n}</span>`).join('');
+    tip.style.left = S.clamp(X(at) + (at > L.length / 2 ? -tip.offsetWidth - 10 : 10), 0, W - tip.offsetWidth) + 'px'; };
+  draw(); const sized = new ResizeObserver(() => { if (!box.isConnected) return sized.disconnect(); draw(); tip.hidden = true; }); sized.observe(box);
+  const move = e => { const r = box.getBoundingClientRect(); point(Math.round((e.clientX - r.left - l) / (W - l - rgt) * (L.length - 1))); };
+  box.onpointermove = move; box.onpointerdown = move; box.onpointerleave = () => { tip.hidden = true; $('cross').innerHTML = ''; };
+  box.onkeydown = e => { const n = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (n) { e.preventDefault(); point(at + n); } };
 }
 function champs() {
   clearPool(); const c = save.career, meet = S.LEVELS[S.TIERS[c.tier]].name; c.champs = c.champs || []; store(); const left = 3 - c.champs.length;
+  const note = c.fuel ? 'You carbo-loaded last night, so your tank is bigger.' : '';
   if (left <= 0) return summary();
-  show(`<h2>${meet}</h2><p>Swim up to three events. Each one adds 12 fatigue, so put your best first. A gold moves you up to the next level.</p>${statBars(c)}
+  show(`<h2>${meet}</h2><p>Swim up to three events. Each one takes a little out of you, so put your best first. A gold moves you up to the next level. ${note}</p>${signs(c)}
     ${c.champs.length ? `<h3>So far</h3>${champRows(c)}` : ''}<div class="row">${btn('pick', c.champs.length ? 'Next event' : 'Choose your event')}${c.champs.length ? btn('end', 'Finish the season', true) : ''}${btn('home', 'Menu', true)}</div>`, '',
   { pick: () => events(meet, `${left} event${left === 1 ? '' : 's'} left.`, c.champs.map(x => x.id), e => {
-      const entry = { id: e.id, place: null, time: null }; c.champs.push(entry); const f = c.fatigue; c.fatigue = Math.min(100, f + 12); store();
-      careerRace(e, S.TIERS[c.tier], f, champs, race => { const me = race.results().find(x => x.you); entry.place = me.place; entry.time = race.dq ? null : me.time; if (me.place && me.place <= 3) c.medals[me.place - 1]++; });
+      const entry = { id: e.id, place: null, time: null }; c.champs.push(entry); const o = C.raceOptions(c, e); c.fatigue = Math.min(100, c.fatigue + 12); store();
+      careerRace(e, S.TIERS[c.tier], o, hub, race => { const me = race.results().find(x => x.you); entry.place = me.place; entry.time = race.dq ? null : me.time; if (me.place && me.place <= 3) c.medals[me.place - 1]++; });
     }, champs), end: summary, home });
 }
 const champRows = c => `<table>${c.champs.map(x => `<tr${x.place === 1 ? ' class="you"' : ''}><td>${evName(S.EVENTS.find(e => e.id === x.id))}</td><td>${x.place ? ord(x.place) : 'No result'}</td><td>${x.time ? S.formatTime(x.time) : ''}</td></tr>`).join('')}</table>`;
 function summary() {
   const c = save.career, won = c.champs.some(x => x.place === 1), last = c.tier === S.TIERS.length - 1;
   const msg = won && last ? 'Champion at The Games. There is nothing higher. Come back and defend it.' : won ? `Gold. Next season you swim at the ${S.LEVELS[S.TIERS[c.tier + 1]].name}.` : 'No gold this time. Your fitness carries over, so next season starts ahead of this one.';
-  show(`<h2>Season ${c.season} is over</h2><p>${msg}</p>${champRows(c)}<p style="margin-top:14px">Career medals: ${medalText(c.medals)}.</p><div class="row">${btn('next', 'Next season')}</div>`, '', { next: () => { S.nextSeason(c, won); store(); hub(); } });
+  show(`<h2>Season ${c.season} is over</h2><p>${msg}</p>${champRows(c)}<p style="margin-top:14px">Career medals: ${medalText(c.medals)}.</p><div class="row">${btn('next', 'Next season')}${btn('review', 'See the curves', true)}</div>`, '', { review, next: () => { C.nextSeason(c, won); store(); hub(); } });
 }
-function results(race, o, pb, next) {
+function results(race, o, pb, next, gain) {
   const rows = race.results(), me = rows.find(r => r.you), ev = race.ev;
   const sp = race.splits.map((t, i) => ({ d: (i + 1) * 50 * ev.mult, t: (t - (race.splits[i - 1] || 0)) * ev.mult })), slow = Math.max(...sp.map(s => s.t));
   const tip = race.dq === 'False start' ? 'Wait for the beep. Any press before it counts.' : race.dq ? 'Break out when the marker nears the red.' :
     race.energy > .15 ? `You finished with ${Math.round(race.energy * 100)}% energy left. Sprint earlier.` : race.energy <= .005 && ev.dist > 50 ? 'You ran out of energy before the wall. Hold Race longer before you sprint.' :
     race.perfects < race.strokes * .4 ? 'Aim for the bright centre of the green zone. That is where the speed is.' : 'Well paced. More speed has to come from training and walls.';
   show(`<h2>${evName(ev)}</h2><div class="big">${me.dq ? 'DQ' : ord(me.place)}</div><p>${me.dq ? me.dq + '.' : S.formatTime(me.time) + (pb ? ', a personal best.' : '.')} ${tip}</p>
-    <div class="two"><table>${rows.map(r => `<tr${r.you ? ' class="you"' : ''}><td>${r.place || ''}</td><td>${esc(r.you ? o.name : r.name)}</td><td>${S.formatTime(r.time)}</td></tr>`).join('')}</table>
+    ${gain ? `<p class="tags">${tags(gain)}${gain.levels ? '<em class="lvl">Level up</em>' : ''}<em class="${gain.beat ? 'good' : 'bad'}">${gain.beat ? 'Beat' : 'Lost to'} ${o.nemesis}</em></p>` : ''}
+    <div class="two"><table>${rows.map(r => `<tr class="${r.you ? 'you' : r.nemesis ? 'riv' : ''}"><td>${r.place || ''}</td><td>${esc(r.you ? o.name : r.name)}</td><td>${S.formatTime(r.time)}</td></tr>`).join('')}</table>
     <div>${me.dq ? '' : `<p style="margin:0">Reaction ${race.reaction.toFixed(2)}. Perfect strokes: ${race.perfects} of ${race.strokes}.</p>${sp.length > 1 ? '<h3>Splits</h3>' + sp.map(s => `<div class="stat" style="grid-template-columns:58px 1fr 64px"><span>${s.d} m</span><div class="bar"><i style="width:${s.t / slow * 100}%"></i></div><b>${S.formatTime(s.t)}</b></div>`).join('') : ''}`}</div></div>
     <div class="row">${btn('next', 'Continue')}${o.again ? btn('again', 'Race again', true) : ''}</div>`, 'wide', { next, again: o.again });
 }

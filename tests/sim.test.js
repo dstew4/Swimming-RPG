@@ -1,4 +1,4 @@
-// Run with: node --test tests/sim.test.js
+// Run with: node --test tests/*.test.js
 const test = require('node:test');
 const assert = require('node:assert');
 const S = require('../sim.js');
@@ -40,9 +40,7 @@ test('rivals finish exactly on their time and never swim backwards', () => {
     assert.equal(last, e.lengths * 50);
   }
 });
-test('fiber type and taper matter', () => {
-  const a = S.newCareer('A', 'Freestyle', 'fast'), b = S.newCareer('B', 'Freestyle', 'slow');
-  assert.ok(S.trainingGain(a, 'sprint') > S.trainingGain(b, 'sprint'));
+test('racing tired is slower', () => {
   const f = x => S.simulate({ event: 'free200', stats: stats(6), fatigue: x }, 0).finish;
   assert.ok(f(0) < f(80));
 });
