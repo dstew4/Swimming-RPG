@@ -293,7 +293,7 @@ class World {
       cb.setColorAt(i, col.set(shirts[Math.random() * shirts.length | 0])); ch.setColorAt(i, col.set(skins[Math.random() * skins.length | 0])); });
     S.add(cb, ch);
     // Barrier banners
-    const ban = new T.MeshBasicMaterial({ map: this.label('POOLSIDE PRODIGY', '#0b4f8a', '#ffffff', 1024, 96, 74) });
+    const ban = new T.MeshBasicMaterial({ map: this.label('SWIMMING RPG', '#0b4f8a', '#ffffff', 1024, 96, 74) });
     for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(10, .95), ban); m.position.set(i * 10, .8, s * 16.9); if (s > 0) m.rotation.y = PI; S.add(m); }
     // Shell: far walls and roof lights
     const wall = std(0xa9cfdc); box(100, 26, .5, wall, 25, 11, -28); box(100, 26, .5, wall, 25, 11, 28); box(.5, 26, 58, wall, 74, 11, 0); box(.5, 26, 58, wall, -16, 11, 0);
@@ -306,7 +306,7 @@ class World {
     const scr = new T.MeshBasicMaterial({ map: this.boardTex });
     box(17, 8.7, .4, steel, 25, 12.2, -26.4); const a = new T.Mesh(new T.PlaneGeometry(16.4, 8.2), scr); a.position.set(25, 12.2, -26.1); S.add(a);
     box(.4, 7, 13.6, steel, 72.6, 12.5, 0); const b = new T.Mesh(new T.PlaneGeometry(13, 6.5), scr); b.position.set(72.3, 12.5, 0); b.rotation.y = -PI / 2; S.add(b);
-    this.drawBoard('POOLSIDE PRODIGY', []);
+    this.drawBoard('SWIMMING RPG', []);
   }
   drawBoard(title, rows) {
     const x = this.board.getContext('2d'), F = '"Barlow Condensed", "Arial Narrow", sans-serif';

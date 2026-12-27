@@ -6,7 +6,7 @@ const ord = n => n + (['th', 'st', 'nd', 'rd'][n] || 'th');
 const evName = e => e.dist + ' ' + (e.stroke === 'Individual Medley' ? 'IM' : e.stroke);
 const SHORT = { Freestyle: 'Free', Butterfly: 'Fly', Backstroke: 'Back', Breaststroke: 'Breast', 'Individual Medley': 'IM' };
 const FIELD = { dual: 'Dual meet', conference: 'Conference', nationals: 'Nationals', worlds: 'Worlds', games: 'The Games' };
-const KEY = 'poolside-prodigy';
+const KEY = 'poolside-prodigy';   // the game's first name; kept so saved careers still load
 const LOOKS = { skin: ['#5b3622', '#8d5a3b', '#c98d62', '#e3b087', '#f0c8a4'], cap: ['#e5262b', '#ffce1f', '#0c2340', '#ffffff', '#12a5b8', '#22313c'] };
 const CAPS = ['#ffffff', '#1758c9', '#f47b20', '#1f9d55', '#ef5f8f', '#22313c', '#7fd3e6'];
 let world;
@@ -166,7 +166,7 @@ function hud() {
   m.className = cls; mark.style.left = pct(pos); zone.style.left = pct(z0); zone.style.width = pct(zw); zone.firstElementChild.style.display = cls === 'under' ? 'none' : '';
   $('hint').textContent = hint; $('padL').classList.toggle('next', next.includes('L')); $('padR').classList.toggle('next', next.includes('R')); $('padA').classList.toggle('hot', hotA); $('padA').textContent = r.state === 'set' ? 'Dive' : r.lastLap && r.state !== 'under' ? 'Touch' : 'Turn';
 }
-function endRace() { const g = G; G = null; $('hud').hidden = true; world.pace.visible = false; world.hype.value = .2; world.drawBoard('POOLSIDE PRODIGY', []); g.o.done(g.race); }
+function endRace() { const g = G; G = null; $('hud').hidden = true; world.pace.visible = false; world.hype.value = .2; world.drawBoard('SWIMMING RPG', []); g.o.done(g.race); }
 function clearPool() { world.swimmers.forEach(s => { s.root.visible = false; }); world.wakes.forEach(w => { w.w = 0; }); }
 
 /* ---------- Menus ---------- */
@@ -184,7 +184,7 @@ const swatch = (key, cur) => `<div class="sw">${LOOKS[key].map((c, i) => `<butto
 
 function home() {
   clearPool(); const c = save.career;
-  show(`<h1>Poolside<br>Prodigy</h1><p class="lead">Train, eat, race and peak on the right day.</p>
+  show(`<h1>Swimming<br>RPG</h1><p class="lead">Train, eat, race and peak on the right day.</p>
     <div class="row">${c ? btn('go', 'Continue season') : ''}${btn('new', 'New career', !!c)}${btn('quick', 'Quick race', true)}${btn('help', 'How to swim', true)}</div>`, 'bare',
   { go: hub, new: () => (c ? confirmNew() : create()), quick, help: () => help(home) });
 }

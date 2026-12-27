@@ -1,6 +1,6 @@
-# Poolside Prodigy
+# Swimming RPG
 
-A 3D swimming game that runs in the browser. Race seven rivals in an eight-lane, 50 m pool: react to the beep, time every stroke, hit your walls and manage your energy.
+A 3D swimming RPG that runs in the browser. Train, eat, taper and race your way from Conference to The Games. Race seven rivals in an eight-lane, 50 m pool: react to the beep, time every stroke, hit your walls and manage your energy.
 
 It began as Terminal Swimmer, a text game in Python. The original is still here as `Swimming.py`.
 
