@@ -1,59 +1,51 @@
-# Terminal Swimmer
+# Poolside Prodigy
 
-## Overview
+A 3D swimming game that runs in the browser. Race seven rivals in an eight-lane, 50 m pool: react to the beep, time every stroke, hit your walls and manage your energy.
 
-Terminal Swimmer is a text-based swimming simulation game written in Python. In this game, players take on the role of a swimmer in training and competitions. It combines elements of strategy, sports simulation, and character development, allowing players to experience the journey of a professional swimmer from training to competing in major events.
+It began as Terminal Swimmer, a text game in Python. The original is still here as `Swimming.py`.
 
-## Features
+## Play
 
-- **Swimmer Creation:** Create a swimmer by choosing their name, stroke specialty, and muscle fiber type.
-- **Training System:** Train your swimmer in sprint or distance, influenced by their muscle fiber type, and adjust their training as they progress.
-- **Competition:** Compete in various swimming events, with difficulty levels adjusted according to the swimmer's stats and the event type.
-- **Stat Tracking:** View your swimmer's stats in speed and endurance to gauge their progress and strategize their training.
-- **User-Friendly Interface:** Navigate through the game with an intuitive menu system and clear instructions.
+Open `index.html` in a modern browser. There is nothing to install or build.
 
-## How to Play
+```bash
+git clone https://github.com/dstew4/Swimming-Terminal-Game.git
+```
 
-1. **Create Your Swimmer:** Start by creating your swimmer, choosing their specialty and fiber type.
-2. **Train:** Choose between different training types to improve speed or endurance.
-3. **Compete:** Enter competitions, selecting the stroke and distance, and test your swimmer's abilities against varying difficulty levels.
-4. **View Stats:** Keep track of your swimmer’s progress and adapt your training strategy accordingly.
-5. **Repeat:** Continue training and competing, refining your strategy to excel in the main event.
+## Controls
 
-## Installation Guide
+| Key | Action |
+| --- | --- |
+| Left / Right (or A / D) | Stroke. Alternate arms in freestyle and backstroke; either key works in butterfly and breaststroke |
+| Space | Dive, turn, touch |
+| Up / Down (or W / S) | Change pace: Easy, Cruise, Race, Sprint |
+| C, M, P | Camera, sound, pause |
 
-Installing "Swimming Terminal Game" is straightforward, even if you're not familiar with technical processes. Here's a simple step-by-step guide to get you started:
+On a phone, use the on-screen pads.
 
-1. **Download and Install Git**: 
-   - First, you'll need Git, a version control system that lets you download and manage the game's code. 
-   - Visit [Git's official website](https://git-scm.com/downloads) and download the version appropriate for your operating system (Windows/Mac/Linux).
-   - Follow the installation instructions provided on the website or in the installer.
+## How it works
 
-2. **Clone the Repository**:
-   - Once Git is installed, you can 'clone' (copy) the game to your computer. 
-   - Open your computer's command prompt or terminal. 
-     - On Windows, search for 'cmd' in the Start menu.
-     - On Mac, open the 'Terminal' app from Applications > Utilities.
-   - In the command prompt or terminal, type the following command and press Enter:
-     ```bash
-     git clone https://github.com/dstew4/Swimming-Terminal-Game.git
-     ```
-   - This command tells Git to download the game's code from GitHub to your computer.
+- **Timing:** Stroke when the marker is in the green zone. The bright centre is fastest. The zone narrows when you are nearly out of energy.
+- **Pacing:** Sprint burns energy about 50% faster than Race. Sprint the whole 50; in a 200 or longer, save it for the end.
+- **Walls:** You leave the wall faster than you can swim. Break out as that speed fades, and before 15 m, or you are disqualified. Breaststroke surfaces automatically.
+- **False starts:** Any press before the beep is a disqualification.
+- **Career:** Each season is 14 days of training and dual meets, then a championship. Training builds speed, endurance, technique and walls but adds fatigue, so taper before the meet. A gold moves you up: Conference, Nationals, Worlds, The Games.
+- **Muscle fiber:** Fast twitch gains speed quicker, slow twitch gains endurance quicker, combo gains a little extra in both.
+- **Events:** 14, from the 50 freestyle to the 1500, plus butterfly, backstroke, breaststroke and individual medley. In events of 400 m and up, each length you swim counts as two or three.
 
-3. **Access the Game**:
-   - After the cloning process completes, the game will be available on your computer.
-   - Navigate to the game's directory by typing:
-     ```bash
-     cd Swimming-Terminal-Game
-     ```
-     and press Enter.
+Progress is saved in your browser.
 
-4. **Running the Game**:
-   - To start the game, you'll need Python installed on your computer. Most Mac and Linux systems have it pre-installed. Windows users can download it from the [official Python website](https://www.python.org/downloads/).
-   - Once Python is installed, run the game by typing:
-     ```bash
-     python Swimming.py
-     ```
-     Replace 'Swimming.py' with the actual name of the game file (if different) followed by `.py`.
+## Code
 
-And that's it! You're ready to dive into the game. If you encounter any issues, don't hesitate to seek help in online forums or directly from the software's support pages.
+| File | Contents |
+| --- | --- |
+| `sim.js` | Race engine, rivals and season rules. No graphics |
+| `scene.js` | Pool, water, crowd, swimmers and camera (three.js) |
+| `game.js` | Menus, input, sound and the main loop |
+| `tests/sim.test.js` | Checks that every event is winnable and that pacing, timing and taper matter |
+
+Run the tests with `node --test tests/sim.test.js`.
+
+## License
+
+MIT. `vendor/three.min.js` is three.js r160, also MIT (`vendor/three.LICENSE`).

@@ -1,0 +1,312 @@
+/* Menus, input, sound and the loop that joins sim.js to scene.js. */
+{
+const $ = id => document.getElementById(id), S = Sim, ui = $('ui');
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const ord = n => n + (['th', 'st', 'nd', 'rd'][n] || 'th');
+const evName = e => e.dist + ' ' + (e.stroke === 'Individual Medley' ? 'IM' : e.stroke);
+const KEY = 'poolside-prodigy';
+const LOOKS = { skin: ['#5b3622', '#8d5a3b', '#c98d62', '#e3b087', '#f0c8a4'], cap: ['#e5262b', '#ffce1f', '#0c2340', '#ffffff', '#12a5b8', '#22313c'] };
+const CAPS = ['#ffffff', '#1758c9', '#f47b20', '#1f9d55', '#ef5f8f', '#22313c', '#7fd3e6'];
+let world;
+try { world = new World($('gl')); } catch (e) {
+  ui.innerHTML = '<section><h2>This game needs WebGL</h2><p>Your browser could not start 3D graphics. Turn on hardware acceleration or try another browser.</p></section>'; throw e;
+}
+let save = { career: null, sound: true, view: 'tv', seen: false, quick: { event: 'free100', level: 'conference' } };
+try { save = Object.assign(save, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { /* play without saving */ }
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* storage blocked */ } };
+world.view = save.view;
+
+/* ---------- Sound: all synthesised ---------- */
+let ac, master, crowd;
+function audio() {
+  if (!ac) {
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+    ac = new A(); master = ac.createGain(); master.gain.value = save.sound ? .5 : 0; master.connect(ac.destination);
+    const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; audio.noise = buf;
+    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+    const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 750; f.Q.value = .5;
+    crowd = ac.createGain(); crowd.gain.value = .02; src.connect(f).connect(crowd).connect(master); src.start();
+  }
+  if (ac.state === 'suspended') ac.resume();
+}
+function tone(freq, dur, vol, type) {
+  if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+  o.type = type || 'sine'; o.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(master); o.start(); o.stop(t + dur);
+}
+function wash(dur, vol, freq) {
+  if (!ac) return; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime;
+  s.buffer = audio.noise; f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(200, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.connect(f).connect(g).connect(master); s.start(t, Math.random()); s.stop(t + dur);
+}
+
+/* ---------- Race ---------- */
+let G = null, paused = false;
+function startRace(o) {                   // {event, level, stats, specialty, fatigue, name, look, title, done}
+  audio(); ui.innerHTML = ''; paused = false;
+  const race = new S.Race(o);
+  G = { o, race, mode: 'intro', t: 0, wait: 0, cyc: 0, after: 0, crouch: 0, warned: '', turnTotal: 1, pace: new S.Rival(race.ev, race.ev.par, 0, ''), boardAt: 0 };
+  world.swimmers.forEach((sw, i) => {
+    const you = sw.lane === 4, r = race.rivals.find(r => r.lane === sw.lane); sw.air = true; sw.up = 1; sw.cyc = Math.random();
+    sw.rival = r;
+    sw.recolor(you ? { skin: o.look.skin, cap: o.look.cap, suit: 0x062b3f } : { skin: LOOKS.skin[(i * 7 + race.rivals[0].name.length) % 5], cap: CAPS[i % 7], suit: [0x0c2340, 0x8c1d2f, 0x1b1b1f][i % 3] });
+  });
+  $('hud').hidden = false; $('evname').textContent = evName(race.ev); $('clock').textContent = '0.00';
+  $('judge').className = ''; say(o.title); hud(); board(true);
+}
+function say(t) { $('call').textContent = t || ''; }
+function judge(label, q) { const j = $('judge'); j.textContent = label; j.style.color = q === 1 ? '#c8ff7a' : q > .8 ? '#fff' : '#ffb3a8'; j.className = ''; void j.offsetWidth; j.className = 'show'; }
+
+function press(kind) {                    // 'L', 'R' or 'A'
+  if (!G || paused) return; const r = G.race;
+  if (G.mode === 'intro') { if (G.t > .5) G.t = 99; return; }
+  if (G.mode === 'mark') {
+    r.dq = 'False start'; r.state = 'out'; G.mode = 'race'; onEvent({ type: 'dq' }); return;
+  }
+  // Swimmers leave the block about 0.4 s after the hand would move, so times read like real ones.
+  if (r.state === 'set') { r.launch(.4 + Math.max(.1, G.t)); return; }
+  if (kind === 'A') r.pressWall(); else r.pressStroke(kind);
+}
+function gear(n) { if (G && !paused) { G.race.shiftGear(n); tone(n > 0 ? 520 : 390, .06, .12, 'triangle'); } }
+
+function onEvent(e) {
+  const r = G.race;
+  if (e.type === 'stroke') { judge(e.q === 1 && r.streak > 4 ? 'Perfect x' + r.streak : e.label, e.q); wash(.22, .16, 1500); if (e.q === 1) tone(880 + Math.min(r.streak, 12) * 30, .07, .07); else if (e.q < .5) tone(150, .1, .15, 'square'); }
+  if (e.type === 'dive') judge('Reaction ' + r.reaction.toFixed(2), r.reaction < .7 ? 1 : .85);
+  if (e.type === 'entry') { wash(.7, .5, 3000); world.shake = 1; }
+  if (e.type === 'breakout') { judge('Breakout ' + e.x.toFixed(1) + ' m', .85); wash(.4, .3, 2400); world.splash(r.lap % 2 ? 50 - r.x : r.x, -1.25, 40, 2.4); }
+  if (e.type === 'wall') judge((e.finish ? 'Touch: ' : 'Turn: ') + e.label.toLowerCase(), e.q);
+  if (e.type === 'turn') { G.turnTotal = r.dwell; wash(.5, .35, 1800); if (r.lap === r.ev.lengths - 1) { say('Last length'); G.callOff = 1.4; tone(1200, .5, .15, 'triangle'); } }
+  if (e.type === 'finish') {
+    const place = r.standings().findIndex(x => x.you) + 1; say(ord(place) + '  ' + S.formatTime(r.clock)); G.callOff = 0;
+    G.mode = 'finish'; G.t = 0; world.splash(r.lap % 2 ? .5 : 49.5, -1.25, 70, 3); wash(1.6, .4, 2600); world.hype.value = place <= 3 ? 1 : .5; tone(1000, .35, .2, 'square');
+  }
+  if (e.type === 'dq') { say('Disqualified'); G.mode = 'finish'; G.t = 0; tone(140, .8, .3, 'square'); }
+}
+function strokeCycle(r) { const n = r.strokes + Math.min(r.phase, 1); return r.alternating ? n / 2 : n; }
+
+function updateRace(dt) {
+  const r = G.race; G.t += dt; G.crouch = S.clamp(G.crouch + (G.mode === 'intro' ? -1 : 1) * dt * 2.2, 0, 1);
+  if (G.mode === 'intro' && G.t > 3.4) { G.mode = 'mark'; G.t = 0; G.wait = S.rand(1.5, 2.9); say('Take your mark'); tone(300, .12, .1); }
+  else if (G.mode === 'mark' && G.t > G.wait) { G.mode = 'race'; G.t = 0; say('Go'); G.callOff = .7; tone(1050, .45, .4, 'square'); world.hype.value = .6; r.t = 0; }
+  if (G.callOff > 0 && (G.callOff -= dt) <= 0) say('');
+  if (G.mode === 'race' || G.mode === 'finish') {
+    if (r.state === 'set') { r.t = G.t; if (G.t > 1.1) r.launch(1.5); }
+    else { let left = dt; while (left > 0) { const h = Math.min(left, 1 / 120); r.step(h); left -= h; } if (r.state === 'out') r.t += dt * r.ev.rate; }
+    r.drain().forEach(onEvent);
+  }
+  // Player
+  const target = strokeCycle(r); G.cyc += Math.max(0, target - G.cyc) * (1 - Math.exp(-14 * dt)); if (target < G.cyc - .5) G.cyc = target;
+  const me = world.swimmers[3], air = r.state === 'air', turning = r.state === 'turn';
+  let turnK = 0; if (turning) turnK = 1 - .5 * S.clamp(r.dwell / G.turnTotal, 0, 1); else if (r.state === 'swim' && !r.lastLap && r.remaining < 1.1) turnK = .5 * (1 - r.remaining / 1.1);
+  const before = r.state === 'set' || r.state === 'block' || (r.state === 'out' && r.d === 0);
+  world.placeSwimmer(me, { d: r.d, lengths: r.ev.lengths, stroke: turning ? r.strokeAt(r.lap - 1) : r.stroke, cyc: G.cyc, crouch: G.crouch, turnK, after: turning, under: r.state === 'under' || (r.state === 'out' && r.d > 0),
+    state: before ? 'set' : r.state === 'done' ? 'done' : 'go', cheer: true }, dt);
+  // Rivals
+  const falseStart = r.dq === 'False start', time = G.mode === 'race' || G.mode === 'finish' ? (falseStart ? 0 : r.t) : 0;
+  for (const sw of world.swimmers) if (sw.rival) {
+    const v = sw.rival, d = v.distance(time), lap = Math.min(r.ev.lengths - 1, Math.floor(d / 50)), x = d - lap * 50, st = r.strokeAt(lap);
+    const alt = st === 'Freestyle' || st === 'Backstroke'; sw.cyc += dt / (alt ? 1.12 + v.offset * .16 : st === 'Butterfly' ? .86 + v.offset * .1 : .98 + v.offset * .1);
+    const rem = 50 - x, last = lap === r.ev.lengths - 1; let k = 0, after = false;
+    if (!last && rem < 1.0) k = .5 * (1 - rem); else if (lap && x < .7) { k = .5 + .5 * x / .7; after = true; }
+    const done = time >= v.time;
+    world.placeSwimmer(sw, { d, lengths: r.ev.lengths, stroke: after ? r.strokeAt(lap - 1) : st, cyc: sw.cyc, crouch: G.crouch, turnK: k, after, under: x < v.under, state: d <= 0 ? 'set' : done ? 'done' : 'go', cheer: sw.lane === leader }, dt);
+  }
+  world.line(G.mode === 'race' && r.finish === null, G.pace.distance(time));
+  const dir = r.lap % 2 ? -1 : 1, x = dir > 0 ? r.x : 50 - r.x, tv = { x, dir, under: r.state === 'under' && r.x > S.AIR + .3 };
+  if (G.mode === 'intro') { tv.mode = 'intro'; tv.k = S.clamp(G.t / 3, 0, 1); tv.cut = G.t <= dt * 1.5; }
+  else if (before) tv.mode = 'set'; else if (r.state === 'done') tv.mode = 'finish';
+  world.aim(tv, dt);
+  if (crowd) { const l = r.lastLap && r.state === 'swim' ? .11 : G.mode === 'finish' ? .13 : G.mode === 'race' ? .06 : .02; crowd.gain.value += (l - crowd.gain.value) * Math.min(1, dt * 2); }
+  if (G.mode === 'race') world.hype.value += ((r.lastLap ? .9 : .35) - world.hype.value) * dt;
+  hud(); board(false);
+  if (G.mode === 'finish' && G.t > (r.dq ? 2 : 4)) endRace();
+}
+let leader = 0;
+function board(force) {
+  if (!force && (G.boardAt -= 1) > 0) return; G.boardAt = 8;
+  const r = G.race, rows = r.standings(), top = rows[0], v = r.base; leader = top.lane;
+  const list = rows.map((x, i) => ({ you: x.you, name: x.you ? G.o.name : x.name,
+    right: x.dq ? 'DQ' : x.done ? S.formatTime(x.time) : i === 0 ? (r.t > 1 ? 'Leader' : '') : r.t > 1 ? '+' + ((top.d - x.d) / v * r.ev.mult).toFixed(1) : '' }));
+  $('board').innerHTML = list.map((x, i) => `<li${x.you ? ' class="you"' : ''}><b>${i + 1}</b><span>${esc(x.name)}</span><em style="font-style:normal">${x.right}</em></li>`).join('');
+  world.drawBoard(evName(r.ev).toUpperCase() + '   ' + S.formatTime(r.clock), list);
+}
+const touch = matchMedia('(pointer:coarse)').matches; document.body.classList.toggle('touch', touch);
+const gearEls = [...document.querySelectorAll('#gears span')]; gearEls.forEach((g, i) => g.textContent = S.GEARS[i]);
+function hud() {
+  const r = G.race, st = r.state, m = $('meter'), zone = $('zone'), mark = $('mark');
+  $('clock').textContent = S.formatTime(G.mode === 'race' || G.mode === 'finish' ? r.clock : 0);
+  $('lapinfo').textContent = Math.min(r.ev.dist, Math.floor(r.d * r.ev.mult)) + ' of ' + r.ev.dist + ' m' + (r.ev.stroke === 'Individual Medley' ? ', ' + r.stroke.toLowerCase() : '');
+  const tank = $('tank').firstElementChild; tank.style.transform = `scaleX(${r.energy})`; tank.style.background = r.energy > .4 ? '#7be08a' : r.energy > .15 ? '#ffce1f' : '#ff5a4d';
+  gearEls.forEach((g, i) => g.classList.toggle('on', i === r.gear));
+  let hint = '', pos = 0, z0 = 0, zw = 0, cls = '', hotA = false, next = '';
+  const pct = v => (v * 100).toFixed(2) + '%', any = touch ? 'Tap L or R' : '← or →';
+  if (G.mode === 'intro') hint = r.stats && G.o.fatigue > 45 ? 'Heavy legs today: you are racing tired' : 'Lane 4. ' + (touch ? 'Tap' : 'Press space') + ' to skip';
+  else if (G.mode === 'mark') { hint = 'Hold still. Go on the beep'; hotA = true; }
+  else if (st === 'set' || st === 'block') { hint = touch ? 'Tap anything to dive' : 'Space to dive'; hotA = true; }
+  else if (st === 'air' || st === 'under') {
+    const br = r.stroke === 'Breaststroke', max = 16.5, lim = br ? 13.5 : S.LIMIT; cls = 'under'; pos = Math.min(1, r.x / max); $('limit').style.width = pct(1 - lim / max);
+    z0 = 6 / max; zw = (lim - 1.2 - 6) / max; const slow = r.v < r.base * .985;
+    hint = st === 'air' ? 'Streamline' : r.x > lim - 2.5 && !br ? 'Break out before 15 m' : slow ? 'Losing speed: break out, ' + any : 'Ride the push-off';
+    if (slow || r.x > lim - 2.5) next = 'LR';
+  } else if (st === 'swim') {
+    if (r.timeToWall < 1.0 || r.wallPress !== null) {
+      const tt = r.wallPress === null ? r.timeToWall : G.frozen; if (r.wallPress === null) G.frozen = tt;
+      cls = 'wall'; pos = 1 - tt; z0 = 1 - S.WALL_IDEAL - .15; zw = .3; hotA = r.wallPress === null; hint = touch ? (r.lastLap ? 'Tap Touch in the green' : 'Tap Turn in the green') : 'Space' + (r.lastLap ? ' to touch' : ' to turn');
+    } else {
+      const w = r.window; pos = Math.min(1, r.phase / 1.45); z0 = (1 - w) / 1.45; zw = 2 * w / 1.45;
+      next = r.alternating ? r.nextSide : 'LR'; hint = touch ? 'Tap ' + (next === 'LR' ? 'either side' : next) + ' in the green' : (next === 'LR' ? '← or →' : next === 'L' ? '←' : '→') + ' in the green';
+      if (r.energy <= .02) hint = 'Tank empty. ' + hint;
+    }
+  } else if (st === 'turn') hint = 'Push off'; else if (r.dq) hint = r.dq;
+  m.className = cls; mark.style.left = pct(pos); zone.style.left = pct(z0); zone.style.width = pct(zw); zone.firstElementChild.style.display = cls === 'under' ? 'none' : '';
+  $('hint').textContent = hint; $('padL').classList.toggle('next', next.includes('L')); $('padR').classList.toggle('next', next.includes('R')); $('padA').classList.toggle('hot', hotA); $('padA').textContent = r.state === 'set' ? 'Dive' : r.lastLap && r.state !== 'under' ? 'Touch' : 'Turn';
+}
+function endRace() { const g = G; G = null; $('hud').hidden = true; world.pace.visible = false; world.hype.value = .2; world.drawBoard('POOLSIDE PRODIGY', []); g.o.done(g.race); }
+function clearPool() { world.swimmers.forEach(s => { s.root.visible = false; }); world.wakes.forEach(w => { w.w = 0; }); }
+
+/* ---------- Menus ---------- */
+const actions = {};
+function show(html, cls, acts) {
+  for (const k in actions) delete actions[k]; Object.assign(actions, acts);
+  ui.innerHTML = `<section class="${cls || ''}">${html}</section>`; ui.scrollTop = 0;
+}
+ui.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; audio(); tone(660, .05, .08, 'triangle'); const [k, v] = b.dataset.a.split(':'); actions[k] && actions[k](v, b); });
+const btn = (a, t, alt) => `<button class="btn${alt ? ' alt' : ''}" data-a="${a}">${t}</button>`;
+const pick = (key, items, cur) => `<div class="opts">${items.map(i => `<button data-a="${key}:${i[0]}" aria-pressed="${i[0] === cur}">${i[1]}${i[2] ? `<small>${i[2]}</small>` : ''}</button>`).join('')}</div>`;
+const swatch = (key, cur) => `<div class="sw">${LOOKS[key].map((c, i) => `<button data-a="${key}:${i}" aria-label="${key} option ${i + 1}" aria-pressed="${c === cur}" style="background:${c}"></button>`).join('')}</div>`;
+
+function home() {
+  clearPool(); const c = save.career;
+  show(`<h1>Poolside<br>Prodigy</h1><p class="lead">Time your strokes, hit your walls and peak on the right day.</p>
+    <div class="row">${c ? btn('go', 'Continue season') : ''}${btn('new', 'New career', !!c)}${btn('quick', 'Quick race', true)}${btn('help', 'How to swim', true)}</div>`, 'bare',
+  { go: hub, new: () => (c ? confirmNew() : create()), quick, help: () => help(home) });
+}
+function confirmNew() {
+  show(`<h2>Start over?</h2><p>This replaces ${esc(save.career.name)}'s career, best times and medals.</p><div class="row">${btn('yes', 'Start over')}${btn('no', 'Keep it', true)}</div>`, '', { yes: () => create(), no: home });
+}
+function help(back) {
+  show(`<h2>How to swim</h2><dl>
+    <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Stroke when the marker is in the green. Alternate arms in freestyle and backstroke; use either key in butterfly and breaststroke.</dd>
+    <dt><kbd>Space</kbd></dt><dd>Dive on the beep, turn, and touch the wall. Going before the beep is a disqualification.</dd>
+    <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Change pace. Sprint burns energy about 50% faster than Race. Run empty and you slow badly.</dd>
+    <dt>Underwater</dt><dd>You leave the wall faster than you can swim. Break out with a stroke when that speed fades, and before 15 m or you are disqualified.</dd>
+    <dt><kbd>C</kbd> <kbd>M</kbd> <kbd>P</kbd></dt><dd>Camera, sound, pause.</dd></dl>
+    <h3>Pacing</h3><p>In a 50, sprint the whole way. In a 200 or longer, hold Race and sprint only when the tank will last to the wall. The green line on the water is record pace.</p>
+    <p>On a phone, use the L and R pads, with the middle pad to dive, turn and touch. In longer races each length you swim counts as two or three.</p>
+    <div class="row">${btn('ok', 'Got it')}</div>`, '', { ok: back });
+}
+function create(d) {
+  d = d || { name: '', specialty: 'Freestyle', fiber: 'combo', skin: LOOKS.skin[1], cap: LOOKS.cap[1] };
+  const keep = () => { d.name = $('nm').value; }, set = k => v => { keep(); d[k] = LOOKS[k] ? LOOKS[k][v] : v; create(d); };
+  show(`<h2>Your swimmer</h2><label class="f" for="nm">Name</label><input type="text" id="nm" maxlength="16" autocomplete="off" value="${esc(d.name)}" placeholder="Rookie">
+    <h3>Specialty</h3>${pick('specialty', S.STROKES.map(s => [s, s]), d.specialty)}
+    <h3>Muscle fiber</h3>${pick('fiber', [['fast', 'Fast twitch', 'Gains speed quicker'], ['combo', 'Combo', 'Balanced gains'], ['slow', 'Slow twitch', 'Gains endurance quicker']], d.fiber)}
+    <div class="two"><div><h3>Skin</h3>${swatch('skin', d.skin)}</div><div><h3>Cap</h3>${swatch('cap', d.cap)}</div></div>
+    <div class="row">${btn('ok', 'Start training')}${btn('back', 'Back', true)}</div>`, '',
+  { specialty: set('specialty'), fiber: set('fiber'), skin: set('skin'), cap: set('cap'), back: home,
+    ok: () => { keep(); save.career = S.newCareer(d.name.trim() || 'Rookie', d.specialty, d.fiber, { skin: d.skin, cap: d.cap }); store(); hub(); } });
+}
+const stat = (n, v, max, cls) => `<div class="stat ${cls || ''}"><span>${n}</span><div class="bar"><i style="width:${v / max * 100}%"></i></div><b>${max === 10 ? v.toFixed(1) : Math.round(v)}</b></div>`;
+const statBars = c => stat('Speed', c.stats.speed, 10) + stat('Endurance', c.stats.endurance, 10) + stat('Technique', c.stats.technique, 10) + stat('Walls', c.stats.walls, 10) + stat('Fatigue', c.fatigue, 100, 'fat');
+const medalText = m => ['gold', 'silver', 'bronze'].map((n, i) => m[i] ? m[i] + ' ' + n : '').filter(Boolean).join(', ') || 'none yet';
+
+function hub(note) {
+  clearPool(); const c = save.career, meet = S.LEVELS[S.TIERS[c.tier]].name; if (c.days <= 0) return champs();
+  const best = S.EVENTS.filter(e => c.best[e.id]).map(e => `${evName(e)} ${S.formatTime(c.best[e.id])}`).join(', ');
+  show(`<h2>${esc(c.name)}</h2><p>Season ${c.season}. ${c.days} day${c.days === 1 ? '' : 's'} to the ${meet}.</p>
+    <div class="days">${Array.from({ length: 15 }, (_, i) => `<i class="${i === 14 ? 'meet' : i < 14 - c.days ? 'past' : ''}"></i>`).join('')}</div>
+    <div class="two"><div>${statBars(c)}</div><div><p class="note" aria-live="polite">${note && typeof note === 'string' && note !== 'undefined' ? note : c.days <= 3 && c.fatigue > 35 ? 'Time to taper. Rest up before the meet.' : 'Pick one session a day.'}</p><p>Medals: ${medalText(c.medals)}.${best ? '<br>Best times: ' + best + '.' : ''}</p></div></div>
+    <h3>Today</h3>${pick('train', Object.entries(S.TRAINING).map(([id, t]) => [id, t.name, t.stat ? `+${S.trainingGain(c, id).toFixed(1)} ${t.stat}, +${t.fatigue} fatigue` : `${t.fatigue} fatigue`]))}
+    <div class="row">${btn('dual', 'Race a dual meet')}${btn('help', 'How to swim', true)}${btn('home', 'Menu', true)}</div>`, 'wide',
+  { train: id => { const g = S.train(c, id), t = S.TRAINING[id]; store(); hub(t.stat ? `${t.note}. ${t.stat[0].toUpperCase() + t.stat.slice(1)} up ${g.toFixed(1)}.` : 'Slept in. Fatigue down.'); },
+    dual: () => events('Dual meet', 'Takes one day and adds 10 fatigue. Racing builds a little of everything.', [], e => {
+      c.days--; const f = c.fatigue; c.fatigue = Math.min(100, c.fatigue + 10); for (const k in c.stats) c.stats[k] = Math.min(10, c.stats[k] + .15); store(); careerRace(e, 'dual', f, hub);
+    }, hub), help: () => help(hub), home });
+}
+function events(title, text, used, go, back) {
+  const c = save.career;
+  show(`<h2>${title}</h2><p>${text}</p>${S.STROKES.map(s => `<h3>${s}${c && c.specialty === s ? ' (your specialty)' : ''}</h3>${`<div class="opts">${S.EVENTS.filter(e => e.stroke === s).map(e => `<button data-a="ev:${e.id}" ${used.includes(e.id) ? 'disabled style="opacity:.4"' : ''}>${e.dist} m${c && c.best[e.id] ? `<small>Best ${S.formatTime(c.best[e.id])}</small>` : ''}</button>`).join('')}</div>`}`).join('')}
+    <div class="row">${btn('back', 'Back', true)}</div>`, 'wide', { ev: id => go(S.EVENTS.find(e => e.id === id)), back });
+}
+function careerRace(ev, level, fatigue, next, onDone) {
+  const c = save.career, o = { event: ev, level, stats: Object.assign({}, c.stats), specialty: c.specialty, fatigue, name: c.name, look: c.look, title: evName(ev) };
+  o.done = race => {
+    let pb = false; if (!race.dq) { const t = race.clock; pb = !c.best[ev.id] || t < c.best[ev.id]; if (pb) c.best[ev.id] = t; }
+    if (onDone) onDone(race); store(); results(race, o, pb, next);
+  };
+  o.quit = next; startRace(o);
+}
+function champs() {
+  clearPool(); const c = save.career, meet = S.LEVELS[S.TIERS[c.tier]].name; c.champs = c.champs || []; store(); const left = 3 - c.champs.length;
+  if (left <= 0) return summary();
+  show(`<h2>${meet}</h2><p>Swim up to three events. Each one adds 12 fatigue, so put your best first. A gold moves you up to the next level.</p>${statBars(c)}
+    ${c.champs.length ? `<h3>So far</h3>${champRows(c)}` : ''}<div class="row">${btn('pick', c.champs.length ? 'Next event' : 'Choose your event')}${c.champs.length ? btn('end', 'Finish the season', true) : ''}${btn('home', 'Menu', true)}</div>`, '',
+  { pick: () => events(meet, `${left} event${left === 1 ? '' : 's'} left.`, c.champs.map(x => x.id), e => {
+      const entry = { id: e.id, place: null, time: null }; c.champs.push(entry); const f = c.fatigue; c.fatigue = Math.min(100, f + 12); store();
+      careerRace(e, S.TIERS[c.tier], f, champs, race => { const me = race.results().find(x => x.you); entry.place = me.place; entry.time = race.dq ? null : me.time; if (me.place && me.place <= 3) c.medals[me.place - 1]++; });
+    }, champs), end: summary, home });
+}
+const champRows = c => `<table>${c.champs.map(x => `<tr${x.place === 1 ? ' class="you"' : ''}><td>${evName(S.EVENTS.find(e => e.id === x.id))}</td><td>${x.place ? ord(x.place) : 'No result'}</td><td>${x.time ? S.formatTime(x.time) : ''}</td></tr>`).join('')}</table>`;
+function summary() {
+  const c = save.career, won = c.champs.some(x => x.place === 1), last = c.tier === S.TIERS.length - 1;
+  const msg = won && last ? 'Champion at The Games. There is nothing higher. Come back and defend it.' : won ? `Gold. Next season you swim at the ${S.LEVELS[S.TIERS[c.tier + 1]].name}.` : 'No gold this time. Your fitness carries over, so next season starts ahead of this one.';
+  show(`<h2>Season ${c.season} is over</h2><p>${msg}</p>${champRows(c)}<p style="margin-top:14px">Career medals: ${medalText(c.medals)}.</p><div class="row">${btn('next', 'Next season')}</div>`, '', { next: () => { S.nextSeason(c, won); store(); hub(); } });
+}
+function results(race, o, pb, next) {
+  const rows = race.results(), me = rows.find(r => r.you), ev = race.ev;
+  const sp = race.splits.map((t, i) => ({ d: (i + 1) * 50 * ev.mult, t: (t - (race.splits[i - 1] || 0)) * ev.mult })), slow = Math.max(...sp.map(s => s.t));
+  const tip = race.dq === 'False start' ? 'Wait for the beep. Any press before it counts.' : race.dq ? 'Break out when the marker nears the red.' :
+    race.energy > .15 ? `You finished with ${Math.round(race.energy * 100)}% energy left. Sprint earlier.` : race.energy <= .005 && ev.dist > 50 ? 'You ran out of energy before the wall. Hold Race longer before you sprint.' :
+    race.perfects < race.strokes * .4 ? 'Aim for the bright centre of the green zone. That is where the speed is.' : 'Well paced. More speed has to come from training and walls.';
+  show(`<h2>${evName(ev)}</h2><div class="big">${me.dq ? 'DQ' : ord(me.place)}</div><p>${me.dq ? me.dq + '.' : S.formatTime(me.time) + (pb ? ', a personal best.' : '.')} ${tip}</p>
+    <div class="two"><table>${rows.map(r => `<tr${r.you ? ' class="you"' : ''}><td>${r.place || ''}</td><td>${esc(r.you ? o.name : r.name)}</td><td>${S.formatTime(r.time)}</td></tr>`).join('')}</table>
+    <div>${me.dq ? '' : `<p style="margin:0">Reaction ${race.reaction.toFixed(2)}. Perfect strokes: ${race.perfects} of ${race.strokes}.</p>${sp.length > 1 ? '<h3>Splits</h3>' + sp.map(s => `<div class="stat" style="grid-template-columns:58px 1fr 64px"><span>${s.d} m</span><div class="bar"><i style="width:${s.t / slow * 100}%"></i></div><b>${S.formatTime(s.t)}</b></div>`).join('') : ''}`}</div></div>
+    <div class="row">${btn('next', 'Continue')}${o.again ? btn('again', 'Race again', true) : ''}</div>`, 'wide', { next, again: o.again });
+}
+function quick() {
+  clearPool(); const q = save.quick, c = save.career, set = k => v => { q[k] = v; store(); quick(); };
+  show(`<h2>Quick race</h2><p>You swim as a trained swimmer rated 6 in every skill. Nothing here affects your career.</p><h3>Event</h3>${pick('event', S.EVENTS.map(e => [e.id, evName(e)]), q.event)}
+    <h3>Field</h3>${pick('level', Object.entries(S.LEVELS).map(([k, l]) => [k, l.name]), q.level)}<div class="row">${btn('go', 'Race')}${btn('back', 'Back', true)}</div>`, 'wide', { event: set('event'), level: set('level'), back: home, go: runQuick });
+  function runQuick() {
+    const ev = S.EVENTS.find(e => e.id === q.event);
+    const o = { event: ev, level: q.level, stats: { speed: 6, endurance: 6, technique: 6, walls: 6 }, specialty: null, fatigue: 0, name: c ? c.name : 'You', look: c ? c.look : { skin: LOOKS.skin[1], cap: LOOKS.cap[1] }, title: evName(ev), again: runQuick, quit: quick };
+    o.done = r => results(r, o, false, quick); startRace(o);
+  }
+}
+
+/* ---------- Input ---------- */
+function pause() {
+  if (!G) return; paused = !paused; if (!paused) { ui.innerHTML = ''; return; }
+  show(`<h2>Paused</h2><p>Leaving now records no result${save.career && G.o.quit !== quick ? ', and the race still counts as entered' : ''}.</p><div class="row">${btn('go', 'Resume')}${btn('quit', 'Leave race', true)}</div>`, '',
+    { go: pause, quit: () => { const q = G.o.quit; G = null; paused = false; $('hud').hidden = true; world.pace.visible = false; q(); } });
+}
+function camera() { const v = ['tv', 'chase', 'top']; world.view = save.view = v[(v.indexOf(world.view) + 1) % 3]; store(); }
+function sound() { save.sound = !save.sound; store(); if (master) master.gain.value = save.sound ? .5 : 0; $('bsound').textContent = save.sound ? 'Sound on' : 'Sound off'; }
+$('bsound').textContent = save.sound ? 'Sound on' : 'Sound off';
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase();
+  if (!G) return;
+  if (k === 'p' || k === 'escape') { if (!e.repeat) pause(); return; }
+  if (paused) return;
+  const act = { arrowleft: () => press('L'), a: () => press('L'), arrowright: () => press('R'), d: () => press('R'), ' ': () => press('A'), enter: () => press('A'),
+    arrowup: () => gear(1), w: () => gear(1), arrowdown: () => gear(-1), s: () => gear(-1), c: camera, m: sound }[k];
+  if (act) { e.preventDefault(); if (!e.repeat) act(); }
+});
+const tap = (id, f) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); f(); });
+tap('padL', () => press('L')); tap('padR', () => press('R')); tap('padA', () => press('A')); tap('gup', () => gear(1)); tap('gdown', () => gear(-1));
+tap('bcam', camera); tap('bsound', sound); tap('bpause', pause);
+document.addEventListener('visibilitychange', () => { if (document.hidden && G && !paused) pause(); });
+addEventListener('resize', () => world.resize());
+
+/* ---------- Loop ---------- */
+let last = performance.now();
+function tick(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (!paused) { if (G) updateRace(dt); else { world.wakes.forEach(w => { w.w *= .95; }); world.aim({ mode: 'orbit' }, dt); } world.render(dt); }
+  requestAnimationFrame(tick);
+}
+/* Hook for automated tests: drives the same code paths as a person. */
+window.__game = { get race() { return G && G.race; }, get mode() { return G && G.mode; }, press, gear, world, step: dt => { if (G) updateRace(dt); world.render(dt); }, hold: v => { paused = v; } };
+home(); requestAnimationFrame(tick);
+}

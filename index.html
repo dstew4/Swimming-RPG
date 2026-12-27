@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Poolside Prodigy</title>
+<meta name="claude:search" content="A 3D swimming race game in the browser. The player times each stroke, paces the energy tank, hits turns and touches the wall against seven rivals in an arena pool. Has a 14-day season career with training and taper, plus quick races in 14 events. Sports arcade and rhythm game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,800&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl" aria-label="Swimming pool"></canvas>
+<div id="hud" hidden>
+  <div id="clockbox"><div id="evname"></div><div id="clock">0.00</div><div id="lapinfo"></div></div>
+  <ol id="board"></ol>
+  <div id="tools">
+    <button id="bcam" aria-label="Change camera">Camera</button><button id="bsound" aria-label="Sound">Sound on</button><button id="bpause">Pause</button>
+  </div>
+  <div id="call" aria-live="polite"></div>
+  <div id="judge"></div>
+  <div id="dash">
+    <div id="tankrow"><span>Energy</span><div id="tank"><i></i></div></div>
+    <div id="meter"><div id="zone"><b></b></div><div id="mark"></div><div id="limit"></div></div>
+    <div id="hint"></div>
+    <div id="gears"><button id="gdown" aria-label="Slower">−</button><span></span><span></span><span></span><span></span><button id="gup" aria-label="Faster">+</button></div>
+  </div>
+  <button class="pad" id="padL" aria-label="Left arm">L</button>
+  <button class="pad" id="padA" aria-label="Start, turn or touch">Dive</button>
+  <button class="pad" id="padR" aria-label="Right arm">R</button>
+</div>
+<main id="ui"></main>
+<script src="vendor/three.min.js"></script>
+<script src="sim.js"></script>
+<script src="scene.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
