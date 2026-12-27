@@ -4,6 +4,8 @@ const $ = id => document.getElementById(id), S = Sim, ui = $('ui');
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const ord = n => n + (['th', 'st', 'nd', 'rd'][n] || 'th');
 const evName = e => e.dist + ' ' + (e.stroke === 'Individual Medley' ? 'IM' : e.stroke);
+const SHORT = { Freestyle: 'Free', Butterfly: 'Fly', Backstroke: 'Back', Breaststroke: 'Breast', 'Individual Medley': 'IM' };
+const FIELD = { dual: 'Dual meet', conference: 'Conference', nationals: 'Nationals', worlds: 'Worlds', games: 'The Games' };
 const KEY = 'poolside-prodigy';
 const LOOKS = { skin: ['#5b3622', '#8d5a3b', '#c98d62', '#e3b087', '#f0c8a4'], cap: ['#e5262b', '#ffce1f', '#0c2340', '#ffffff', '#12a5b8', '#22313c'] };
 const CAPS = ['#ffffff', '#1758c9', '#f47b20', '#1f9d55', '#ef5f8f', '#22313c', '#7fd3e6'];
@@ -168,8 +170,10 @@ function clearPool() { world.swimmers.forEach(s => { s.root.visible = false; });
 /* ---------- Menus ---------- */
 const actions = {};
 function show(html, cls, acts) {
+  // Picking an option redraws the same screen: stay where the player was.
+  const id = (html.match(/<h2>(.*?)<\/h2>/) || [])[1], top = id && id === show.last ? ui.scrollTop : 0; show.last = id;
   for (const k in actions) delete actions[k]; Object.assign(actions, acts);
-  ui.innerHTML = `<section class="${cls || ''}">${html}</section>`; ui.scrollTop = 0;
+  ui.innerHTML = `<section class="${cls || ''}">${html}</section>`; ui.scrollTop = top;
 }
 ui.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; audio(); tone(660, .05, .08, 'triangle'); const [k, v] = b.dataset.a.split(':'); actions[k] && actions[k](v, b); });
 const btn = (a, t, alt) => `<button class="btn${alt ? ' alt' : ''}" data-a="${a}">${t}</button>`;
@@ -266,8 +270,8 @@ function results(race, o, pb, next) {
 }
 function quick() {
   clearPool(); const q = save.quick, c = save.career, set = k => v => { q[k] = v; store(); quick(); };
-  show(`<h2>Quick race</h2><p>You swim as a trained swimmer rated 6 in every skill. Nothing here affects your career.</p><h3>Event</h3>${pick('event', S.EVENTS.map(e => [e.id, evName(e)]), q.event)}
-    <h3>Field</h3>${pick('level', Object.entries(S.LEVELS).map(([k, l]) => [k, l.name]), q.level)}<div class="row">${btn('go', 'Race')}${btn('back', 'Back', true)}</div>`, 'wide', { event: set('event'), level: set('level'), back: home, go: runQuick });
+  show(`<h2>Quick race</h2><p>You are rated 6 in every skill. Your career is not affected.</p><h3>Event</h3>${pick('event', S.EVENTS.map(e => [e.id, e.dist + ' ' + SHORT[e.stroke]]), q.event)}
+    <h3>Field</h3>${pick('level', Object.entries(FIELD), q.level)}<div class="row">${btn('go', 'Race')}${btn('back', 'Back', true)}</div>`, 'wide tight', { event: set('event'), level: set('level'), back: home, go: runQuick });
   function runQuick() {
     const ev = S.EVENTS.find(e => e.id === q.event);
     const o = { event: ev, level: q.level, stats: { speed: 6, endurance: 6, technique: 6, walls: 6 }, specialty: null, fatigue: 0, name: c ? c.name : 'You', look: c ? c.look : { skin: LOOKS.skin[1], cap: LOOKS.cap[1] }, title: evName(ev), again: runQuick, quit: quick };
