@@ -56,6 +56,34 @@ const TIERS = ['conference', 'nationals', 'worlds', 'games'];
 const RIVALS = ['K. Okafor', 'M. Lindqvist', 'T. Baptiste', 'J. Moreau', 'R. Tanaka', 'D. Whitlock', 'A. Ferreira',
   'S. Kowalski', 'C. Mbeki', 'L. Hargrove', 'P. Novak', 'E. Castellano', 'N. Achterberg', 'B. Fontaine', 'O. Rahimi', 'W. Delacroix'];
 
+/* ---------- Coaching ----------
+   All the control there is over a race, and it is spent before the start.
+   A pace is a list of [share of the race done, gear]. */
+const PACES = {
+  easy:   { name: 'Out easy, build',     note: 'Cruise to halfway, then race home', gears: [[0, 1], [0.5, 2]] },
+  steady: { name: 'Hold race pace',      note: 'Same speed all the way to the wall', gears: [[0, 2]] },
+  late:   { name: 'Save it for the end', note: 'Race pace, then sprint the last fifth', gears: [[0, 2], [0.8, 3]] },
+  half:   { name: 'Move at halfway',     note: 'Race pace, then sprint the second half', gears: [[0, 2], [0.5, 3]] },
+  all:    { name: 'All out',             note: 'Sprint from the start and hang on', gears: [[0, 3]] },
+};
+const FOCUS = {
+  walls:  { name: 'Start and walls', note: 'Quicker off the block, cleaner turns and touch' },
+  stroke: { name: 'Hold the stroke', note: 'Better timing on every stroke' },
+  rival:  { name: 'Race lane 5',     note: 'A lift if they are level late on. Deflating if they are gone' },
+};
+const TALKS = {
+  calm:  { name: 'Settle them',  note: 'Slow breath. They have done the work' },
+  fire:  { name: 'Fire them up', note: 'Loud, close, and about winning' },
+  quiet: { name: 'Say little',   note: 'A nod. Let them get on with it' },
+};
+const COACHED = 0.983;      // sets how hard the fields are for a coached swimmer
+const DEFAULT_PLAN = { pace: 'steady', focus: 'stroke', talk: 'quiet' };
+/* The same words land differently depending on mood: 1 helps, 0 nothing, -1 hurts. */
+function talkEffect(talk, confidence) {
+  const mood = confidence < 48 ? 0 : confidence < 76 ? 1 : 2;
+  return { calm: [1, 0, -1], fire: [-1, 1, -1], quiet: [0, 0, 1] }[talk][mood];
+}
+
 const MAX_STATS = { speed: 10, endurance: 10, technique: 10, walls: 10 };
 
 function rating(stats, ev, specialty) {
@@ -84,7 +112,38 @@ class Race {
     this.reaction = null; this.splits = []; this.dq = null; this.finish = null;
     this.events = [];
     this.rivals = o.level ? makeRivals(this.ev, LEVELS[o.level], o.nemesis) : [];
+    this.lift = 1; this.emptyAt = null;
+    if (o.plan) this.brief(o.plan);
   }
+  /* Turn the plan, the swimmer's skill and the state they are in into how well they will execute. */
+  brief(plan) {
+    this.plan = plan; this.talk = talkEffect(plan.talk, this.confidence);
+    this.err = clamp(0.35 - 0.028 * this.stats.technique - 0.0012 * (this.confidence - 50) + 0.0008 * this.fatigue, 0.04, 0.4)
+      * (plan.focus === 'stroke' ? 0.72 : 1) * (1 - 0.15 * this.talk);
+    this.wallErr = clamp(0.32 - 0.025 * this.stats.walls, 0.05, 0.3) * (plan.focus === 'walls' ? 0.35 : 1);
+    this.V *= COACHED + 0.003 * this.talk + rand(-0.006, 0.006);      // some days are just better than others
+    this.rushed = plan.talk === 'fire' && this.talk < 0;        // over-excited: goes out too hard
+    this.moveJitter = rand(-0.03, 0.03);
+  }
+  /* The gun. Reaction times include leaving the block, so they read like real ones. */
+  go() { this.launch(rand(0.64, 0.74) - (this.plan.focus === 'walls' ? 0.05 : 0) - (this.has('hands') ? 0.08 : 0)); }
+  /* One frame of a coached swimmer: carry out the plan, then move. Nobody else touches a race. */
+  advance(dt) {
+    if (this.state === 'set') this.go();
+    const done = this.d / this.total; let gear = 2, err = this.err;
+    for (const [from, g] of PACES[this.plan.pace].gears) if (from === 0 || done >= from + this.moveJitter) gear = g;
+    if (this.rushed && done < 0.25) gear = Math.min(3, gear + 1);
+    if (gear > this.gear && done > 0.1) this.emit('move', { gear });
+    if (this.plan.focus === 'rival' && done > 0.55) {
+      const them = this.rivals.find(x => x.lane === 5), gap = them ? them.distance(this.t) - this.d : 99;
+      const was = this.lift; this.lift = Math.abs(gap) < 2 ? 1.02 : 1; if (gap > 4) err *= 1.3;
+      if (this.lift > was && !this.lifted) { this.lifted = true; this.emit('lift'); }
+    }
+    autopilot(this, err, dt, gear); this.step(dt);
+    if (this.energy <= 0.001 && this.emptyAt === null && this.finish === null) { this.emptyAt = this.d; this.emit('empty'); }
+  }
+  /* Straight to the result. */
+  run() { for (let i = 0; i < 120 * 400 && this.finish === null && !this.dq; i++) this.advance(1 / 120); return this; }
   has(perk) { return this.perks.includes(perk); }
   get lap() { return Math.min(this.ev.lengths - 1, Math.floor(this.d / 50)); }
   get x() { return this.d - this.lap * 50; }
@@ -96,11 +155,11 @@ class Race {
   get nextSide() { return this.lastSide === 'L' ? 'R' : 'L'; }
   get tempo() { return TEMPO[this.stroke][this.gear]; }
   get clock() { return (this.finish ?? this.t) * this.ev.mult; }
-  get base() { return this.V * (this.ev.stroke === 'Individual Medley' ? IM_SPEED[this.lap] : 1); }
+  get base() { return this.V * this.lift * (this.ev.stroke === 'Individual Medley' ? IM_SPEED[this.lap] : 1); }
   /* Half-width of the good zone as a share of the stroke; shrinks when the tank runs low. */
   get window() { return (0.17 + 0.011 * this.stats.technique) * (0.92 + 0.16 * this.confidence / 100)
     * (this.has('metronome') ? 1.15 : 1) * (this.energy < 0.2 ? 0.65 + 1.75 * this.energy : 1); }
-  get kickSpeed() { return this.base * (0.86 + 0.014 * this.stats.walls + (this.has('kick') ? 0.03 : 0)); }
+  get kickSpeed() { return this.base * (0.86 + 0.014 * this.stats.walls + (this.has('kick') ? 0.03 : 0) + (this.plan && this.plan.focus === 'walls' ? 0.035 : 0)); }
   get timeToWall() { return this.remaining / Math.max(0.3, this.v * this.ev.rate); }
   get swimSpeed() {
     const fade = 1 - 0.22 * clamp((0.15 - this.energy) / 0.15, 0, 1);
@@ -252,7 +311,7 @@ function makeRivals(ev, level, nemesis) {
   });
 }
 
-/* Computer swimmer. err is timing noise in stroke-widths: 0 is perfect. */
+/* The swimmer's body. err is timing noise in stroke-widths: 0 is perfect. */
 function autopilot(race, err, dt, plan) {
   if (race.state === 'under') {
     const limit = race.stroke === 'Breaststroke' ? 13 : 14.2;
@@ -261,7 +320,7 @@ function autopilot(race, err, dt, plan) {
     const left = 1 - race.d / race.total;
     race.gear = plan !== undefined ? plan : left * GEAR_COST[3] * (TANK_SCALE[race.ev.dist] || 1) / race.capacity < race.energy ? 3 : 2;
     if (race._aim === undefined) race._aim = 1 + rand(-err, err);
-    if (race._wall === undefined) race._wall = WALL_IDEAL + rand(-err, err) * 0.6;
+    if (race._wall === undefined) race._wall = WALL_IDEAL + rand(-1, 1) * (race.wallErr ?? err * 0.6);
     if (race.wallPress === null && race.timeToWall <= race._wall) { race.pressWall(); race._wall = undefined; }
     else if (race.phase >= race._aim) { race.pressStroke(race.nextSide); race._aim = undefined; }
   }
@@ -293,7 +352,7 @@ function formatTime(s) {
   return m ? m + ':' + sec.padStart(5, '0') : sec;
 }
 
-const api = { EVENTS, STROKES, GEARS, LEVELS, TIERS, RIVALS, WALL_IDEAL, AIR, LIMIT, MAX_STATS,
+const api = { PACES, FOCUS, TALKS, DEFAULT_PLAN, talkEffect, EVENTS, STROKES, GEARS, LEVELS, TIERS, RIVALS, WALL_IDEAL, AIR, LIMIT, MAX_STATS,
   Race, Rival, simulate, autopilot, calibration, formatTime, clamp, rand };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sim = api;
 })(typeof self !== 'undefined' ? self : this);

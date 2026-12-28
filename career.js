@@ -11,14 +11,14 @@ const SETS = [
   { id: 'towers',    type: 'speed', name: 'Power towers',          note: '12 x 20 m dragging a bucket of water.',     gain: { speed: .65, walls: .2 }, fatigue: 14, pace: { sprint: 14 } },
   { id: 'broken',    type: 'speed', name: 'Broken 100s',           note: '4 x (4 x 25) at race pace, 10 seconds rest.', gain: { speed: .55, technique: .25 }, fatigue: 14, pace: { sprint: 20, mid: 14 } },
   { id: 'lactate',   type: 'speed', name: 'Lactate 100s',          note: '6 x 100 from the block on 8:00. Bring a bin.', gain: { speed: .65, endurance: .5 }, fatigue: 24, pace: { sprint: 22, mid: 22 } },
-  { id: 'pace50',    type: 'speed', name: '20 x 50 race pace',     note: 'Hold 200 pace on 1:10. Miss two and you are done.', gain: { speed: .45, endurance: .4 }, fatigue: 15, pace: { mid: 34 } },
+  { id: 'pace50',    type: 'speed', name: '20 x 50 race pace',     note: 'Hold 200 pace on 1:10. Miss two and the set is over.', gain: { speed: .45, endurance: .4 }, fatigue: 15, pace: { mid: 34 } },
   { id: 'thresh',    type: 'endurance', name: '5 x 400 threshold', note: 'On 5:30. Uncomfortable the whole way.',     gain: { endurance: .85 }, fatigue: 16, pace: { mid: 12, dist: 28 } },
-  { id: 'hundreds',  type: 'endurance', name: '100 x 100',         note: 'On 1:30. You will tell people about this one.', gain: { endurance: 1.4 }, fatigue: 34, pace: { dist: 40 }, conf: 8 },
+  { id: 'hundreds',  type: 'endurance', name: '100 x 100',         note: 'On 1:30. They will tell people about this one.', gain: { endurance: 1.4 }, fatigue: 34, pace: { dist: 40 }, conf: 8 },
   { id: 'pull',      type: 'endurance', name: '8 x 200 pull',      note: 'Buoy and paddles. Lats on fire.',           gain: { endurance: .6, speed: .2 }, fatigue: 13, pace: { dist: 16 } },
   { id: 'descend',   type: 'endurance', name: '10 x 200 descend',  note: '1 to 5, twice. Number five is honest.',     gain: { endurance: .65, technique: .2 }, fatigue: 15, pace: { mid: 18, dist: 18 } },
   { id: 'im400',     type: 'endurance', name: '4 x 400 IM',        note: 'Nobody asked for this. Everyone needs it.', gain: { endurance: .5, technique: .4 }, fatigue: 17, pace: { mid: 20 } },
   { id: 'drill',     type: 'technique', name: 'Drill and scull',   note: '12 x 50 catch-up, fist and scull.',         gain: { technique: .7 }, fatigue: 6 },
-  { id: 'video',     type: 'technique', name: 'Video review',      note: 'Watch your stroke in slow motion. Humbling.', gain: { technique: .5 }, fatigue: 1 },
+  { id: 'video',     type: 'technique', name: 'Video review',      note: 'Their stroke in slow motion. Humbling.', gain: { technique: .5 }, fatigue: 1 },
   { id: 'tempo',     type: 'technique', name: 'Tempo trainer 25s', note: '24 x 25 on the beeper.',                    gain: { technique: .55, speed: .2 }, fatigue: 9, pace: { sprint: 12, mid: 8 } },
   { id: 'golf',      type: 'technique', name: 'Swim golf',         note: '10 x 50. Strokes plus seconds, lowest wins.', gain: { technique: .45, endurance: .2 }, fatigue: 8, pace: { mid: 7 } },
   { id: 'under15',   type: 'walls', name: '20 x 25 underwater',    note: 'Dolphin kick to 15 m, easy to the wall.',   gain: { walls: .85 }, fatigue: 12, pace: { sprint: 10 } },
@@ -27,7 +27,7 @@ const SETS = [
   { id: 'starts',    type: 'walls', name: 'Starts and breakouts',  note: '15 dives to 15 m.',                         gain: { walls: .45, speed: .35 }, fatigue: 9, pace: { sprint: 20 } },
   { id: 'squats',    type: 'dryland', name: 'Squats, 5 x 5',       note: 'Heavy. Stairs are cancelled tomorrow.',     gain: { speed: .5, walls: .45 }, fatigue: 18, pace: { sprint: 6 } },
   { id: 'pullups',   type: 'dryland', name: 'Weighted pull-ups',   note: '6 x 4, then medicine ball slams.',          gain: { speed: .6, endurance: .1 }, fatigue: 13, pace: { sprint: 6 } },
-  { id: 'yoga',      type: 'dryland', name: 'Yoga and mobility',   note: 'Your ankles finally point.',                gain: { technique: .2 }, fatigue: -5 },
+  { id: 'yoga',      type: 'dryland', name: 'Yoga and mobility',   note: 'Ankles finally point.',                gain: { technique: .2 }, fatigue: -5 },
   { id: 'tune',      type: 'taper', name: 'Taper tune-up',         note: 'Easy 1,500, then 4 x 15 m blast.',          gain: { speed: .2 }, fatigue: 2, pace: { sprint: 24, mid: 14, dist: 6 } },
   { id: 'rehearse',  type: 'taper', name: 'Race rehearsal',        note: 'Full warm-up, one 50 at pace, warm down.',  gain: { technique: .15 }, fatigue: 3, pace: { sprint: 16, mid: 18, dist: 14 }, conf: 9 },
 ];
@@ -36,19 +36,19 @@ const setById = id => (id === 'rest' ? REST : SETS.find(s => s.id === id));
 
 const MEALS = [
   { id: 'carbs',   name: 'Pasta and rice',     note: 'Glycogen for tomorrow. Practice costs less, races last longer' },
-  { id: 'protein', name: 'Chicken and eggs',   note: 'Repair. You get more out of today\'s work' },
-  { id: 'fresh',   name: 'Salmon and greens',  note: 'Clears fatigue, so you absorb more overnight' },
+  { id: 'protein', name: 'Chicken and eggs',   note: 'Repair. Gets more out of today\'s work' },
+  { id: 'fresh',   name: 'Salmon and greens',  note: 'Clears fatigue, so more sinks in overnight' },
 ];
 const FUEL = 0.06;
 
 const PERKS = {
-  hands:     { name: 'Fast hands',      note: 'Leave the block 0.08 s sooner' },
-  kick:      { name: 'Dolphin',         note: 'Hold your speed longer underwater' },
-  metronome: { name: 'Metronome',       note: 'Green zone is 15% wider' },
+  hands:     { name: 'Fast hands',      note: 'Leaves the block 0.08 s sooner' },
+  kick:      { name: 'Dolphin',         note: 'Holds speed longer underwater' },
+  metronome: { name: 'Metronome',       note: 'Stroke timing is 15% more forgiving' },
   closer:    { name: 'Closer',          note: 'Last length costs 15% less energy' },
   engine:    { name: 'Big engine',      note: 'Larger energy tank' },
-  wind:      { name: 'Second wind',     note: 'Hit empty and get 10% back, once a race' },
-  walls:     { name: 'Wall hunter',     note: 'More time to hit turns and touches' },
+  wind:      { name: 'Second wind',     note: 'Hits empty and gets 10% back, once a race' },
+  walls:     { name: 'Wall hunter',     note: 'Turns and touches are more forgiving' },
   iron:      { name: 'Iron shoulders',  note: 'Hard practices cost 15% less fatigue' },
   gym:       { name: 'Gym rat',         note: '+20% speed from practice' },
   mileage:   { name: 'Mileage monster', note: '+20% endurance from practice' },
@@ -59,36 +59,36 @@ const TITLES = ['Rookie', 'Walk-on', 'Lane leader', 'Scorer', 'Finalist', 'Capta
 
 /* Choices either have fixed effects or a coin flip: [chance, win, lose]. */
 const STORY = [
-  { id: 'early', title: 'Extra practice', text: 'Coach is opening the pool at 5 a.m. tomorrow. Optional, which means Coach is taking names.',
-    a: ['Set the alarm', { endurance: .35, fatigue: 8 }, 'Dark outside, steam on the water. Good work.'], b: ['Sleep in', { fatigue: -9 }, 'Best nine hours of your season.'] },
-  { id: 'shoulder', title: 'Shoulder twinge', text: 'Something pinches at the front of your shoulder on every catch.',
-    a: ['See the trainer', { fatigue: -10 }, 'Bands, ice and a stern look. It settles down.'], b: ['Swim through it', [.5, { conf: 9 }, 'It loosens up and you feel bulletproof.', { fatigue: 16 }, 'It gets worse. You drag an arm around all day.']] },
-  { id: 'pizza', title: 'Team dinner', text: 'The whole team is going out. There will be a pizza-eating contest, and you are the favorite.',
-    a: ['Go', { conf: 11, fatigue: 5 }, 'Eleven slices. A legend at a second sport.'], b: ['Stay in and stretch', { technique: .25 }, 'Quiet night. Your hips thank you.'] },
-  { id: 'trash', title: '{rival} is talking', text: '{rival} posted a race clip with the caption "Lane 4 who?"',
-    a: ['Reply', [.55, { conf: 12 }, 'Your reply gets more likes than the clip.', { conf: -8 }, 'You typed "your" instead of "you\'re". Brutal.']], b: ['Say nothing', { xp: 15 }, 'You print it out and tape it to your locker.'] },
-  { id: 'exam', title: 'Exam tomorrow', text: 'You have a statistics final in the morning and have opened the book once.',
-    a: ['Study late', { xp: 20, fatigue: 8 }, 'You pass. You also see normal curves in your sleep.'], b: ['Wing it', [.4, { conf: 8 }, 'Mostly multiple choice. You live.', { conf: -9 }, 'It was not multiple choice.']] },
-  { id: 'ice', title: 'Recovery room', text: 'Two tubs are open. One is full of ice.',
-    a: ['Ice, ten minutes', { fatigue: -13 }, 'You lose feeling in your toes, then your fatigue.'], b: ['Hot tub', { fatigue: -5, conf: 6 }, 'Good stories, warm legs.'] },
-  { id: 'legend', title: 'A visitor on deck', text: 'A retired Games champion is running a clinic and has time for one question.',
-    a: ['Ask about walls', { walls: .4 }, '"Your turn starts at the flags, not the wall."'], b: ['Ask about the catch', { technique: .4 }, '"Hold the water. Stop slapping it."'] },
-  { id: 'goggles', title: 'Snapped strap', text: 'Your goggles break in the middle of warm-up.',
-    a: ['Swim without them', { technique: .3 }, 'Eyes shut, you feel your stroke for the first time in months.'], b: ['Borrow a pair', { conf: 4 }, 'They leak, but a teammate had your back.'] },
+  { id: 'early', title: 'Extra practice', text: 'The pool is free at 5 a.m. tomorrow. {name} says they are in if you are.',
+    a: ['Open the doors', { endurance: .35, fatigue: 8 }, 'Dark outside, steam on the water. Good work.'], b: ['Let them sleep', { fatigue: -9 }, 'Best nine hours of their season.'] },
+  { id: 'shoulder', title: 'Shoulder twinge', text: '{name} feels a pinch at the front of the shoulder on every catch.',
+    a: ['Send them to the trainer', { fatigue: -10 }, 'Bands, ice and a stern look. It settles down.'], b: ['Swim through it', [.5, { conf: 9 }, 'It loosens up and they feel bulletproof.', { fatigue: 16 }, 'It gets worse. They drag an arm around all day.']] },
+  { id: 'pizza', title: 'Team dinner', text: 'The whole team is going out. There will be a pizza-eating contest, and {name} is the favorite.',
+    a: ['Let them go', { conf: 11, fatigue: 5 }, 'Eleven slices. A legend at a second sport.'], b: ['Suggest a quiet night', { technique: .25 }, 'Stretching and stroke video. The hips will thank them.'] },
+  { id: 'trash', title: '{rival} is talking', text: '{rival} posted a race clip with the caption "Lane 4 who?" {name} has a reply typed out.',
+    a: ['Let them post it', [.55, { conf: 12 }, 'The reply gets more likes than the clip.', { conf: -8 }, 'It says "your" instead of "you\'re". Brutal.']], b: ['Take the phone away', { xp: 15 }, 'You print the post and tape it to their locker instead.'] },
+  { id: 'exam', title: 'Exam tomorrow', text: '{name} has a statistics final in the morning and has opened the book once.',
+    a: ['Make them study', { xp: 20, fatigue: 8 }, 'A late night, but they pass.'], b: ['Tell them to wing it', [.4, { conf: 8 }, 'Mostly multiple choice. They live.', { conf: -9 }, 'It was not multiple choice.']] },
+  { id: 'ice', title: 'Recovery room', text: 'Two tubs are open. One is full of ice. {name} is looking at the other one.',
+    a: ['Ice, ten minutes', { fatigue: -13 }, 'They lose feeling in their toes, then their fatigue.'], b: ['Fine, the hot tub', { fatigue: -5, conf: 6 }, 'Good stories, warm legs.'] },
+  { id: 'legend', title: 'A visitor on deck', text: 'A retired Games champion is running a clinic and has time to help {name} with one thing.',
+    a: ['Walls', { walls: .4 }, '"Your turn starts at the flags, not the wall."'], b: ['The catch', { technique: .4 }, '"Hold the water. Stop slapping it."'] },
+  { id: 'goggles', title: 'Snapped strap', text: '{name}\'s goggles break in the middle of warm-up.',
+    a: ['Swim without them', { technique: .3 }, 'Eyes shut, they feel their stroke for the first time in months.'], b: ['Borrow a pair', { conf: 4 }, 'They leak, but a teammate had their back.'] },
   { id: 'lesson', title: 'Learn-to-swim night', text: 'The local kids need one more helper in the shallow end.',
-    a: ['Help out', { conf: 11, fatigue: 4 }, 'A six-year-old floats for the first time and tells everyone you did it.'], b: ['Rest up instead', { fatigue: -7 }, 'Couch, blanket, early lights out.'] },
-  { id: 'stroke', title: 'A new stroke?', text: 'Coach wants to rebuild your catch in the middle of the season.',
-    a: ['Trust the change', { technique: .6, conf: -9 }, 'It feels awful. The clock says otherwise.'], b: ['Keep what works', { conf: 7 }, 'You know your stroke. Coach shrugs.'] },
-  { id: 'race', title: 'Lane-line challenge', text: 'The fastest kid on the team wants to go. One 50, right now, loser does dishes.',
-    a: ['Race', [.55, { speed: .3, conf: 8 }, 'You win by a hand and dry nothing.', { speed: .2, conf: -6 }, 'You lose by a fingernail. So many dishes.']], b: ['Not today', { fatigue: -4 }, 'Discipline. Also, dishes avoided.'] },
-  { id: 'press', title: 'Local paper', text: 'A reporter wants a quote before the big meet.',
-    a: ['Predict a win', { conf: 11 }, 'It is the headline. No taking it back now.'], b: ['Credit the team', { xp: 18 }, 'Your lane mates noticed.'] },
-  { id: 'sick', sick: true, title: 'Run down', text: 'Sore throat, heavy head. You have been digging a hole for days and your body just called it in.',
-    a: ['Stay in bed. Lose the day', { fatigue: -12 }, 'You sleep fourteen hours and wake up human.', true], b: ['Train anyway', [.3, { conf: 8 }, 'Somehow it passes. Do not make a habit of it.', { fatigue: 22, conf: -10 }, 'Now you are properly sick.']] },
-  { id: 'nap', title: 'Bad night', text: 'The upstairs neighbor took up drumming. You slept four hours.',
-    a: ['Nap after practice', { fatigue: -6 }, 'Twenty minutes became two hours.'], b: ['Coffee and carry on', { xp: 14, fatigue: 5 }, 'You vibrate through the main set.'] },
+    a: ['Volunteer {name}', { conf: 11, fatigue: 4 }, 'A six-year-old floats for the first time and tells everyone who taught them.'], b: ['Send them home to rest', { fatigue: -7 }, 'Couch, blanket, early lights out.'] },
+  { id: 'stroke', title: 'Rebuild the catch?', text: 'You have spotted a flaw in {name}\'s catch. Fixing it in the middle of a season is a risk.',
+    a: ['Rebuild it now', { technique: .6, conf: -9 }, 'It feels awful to them. The clock says otherwise.'], b: ['Leave it alone', { conf: 7 }, 'They know their stroke. It has gotten them this far.'] },
+  { id: 'race', title: 'Lane-line challenge', text: 'The fastest kid on the team wants {name} in a 50, right now. Loser does dishes.',
+    a: ['Start the watch', [.55, { speed: .3, conf: 8 }, 'They win by a hand and dry nothing.', { speed: .2, conf: -6 }, 'They lose by a fingernail. So many dishes.']], b: ['Not today', { fatigue: -4 }, 'Discipline. Also, dishes avoided.'] },
+  { id: 'press', title: 'Local paper', text: 'A reporter wants a quote from {name} before the big meet.',
+    a: ['Let them predict a win', { conf: 11 }, 'It is the headline. No taking it back now.'], b: ['Have them credit the team', { xp: 18 }, 'Their lane mates noticed.'] },
+  { id: 'sick', sick: true, title: 'Run down', text: 'Sore throat, heavy head. {name} has been digging a hole for days and their body just called it in.',
+    a: ['Send them to bed. Lose the day', { fatigue: -12 }, 'They sleep fourteen hours and wake up human.', true], b: ['Train anyway', [.3, { conf: 8 }, 'Somehow it passes. Do not make a habit of it.', { fatigue: 22, conf: -10 }, 'Now they are properly sick.']] },
+  { id: 'nap', title: 'Bad night', text: 'The upstairs neighbor took up drumming. {name} slept four hours.',
+    a: ['Order a nap', { fatigue: -6 }, 'Twenty minutes became two hours.'], b: ['Coffee and carry on', { xp: 14, fatigue: 5 }, 'They vibrate through the main set.'] },
   { id: 'shave', late: true, title: 'Shave-down', text: 'The meet is days away. The team has clippers, razors and a speaker.',
-    a: ['Shave down', { conf: 14 }, 'The water feels like silk. You feel fast.'], b: ['Keep it for next year', { xp: 12 }, 'You hold the speaker and pick the songs.'] },
+    a: ['Tell {name} to shave down', { conf: 14 }, 'The water feels like silk. They feel fast.'], b: ['Save it for next year', { xp: 12 }, 'They hold the speaker and pick the songs.'] },
 ];
 
 function newCareer(name, specialty, fiber, look) {
@@ -102,9 +102,9 @@ function upgrade(c) {
   const base = { conf: 50, xp: 0, level: 1, points: 0, perks: [], perkOffer: null, phase: 'day', offer: null, today: null, fuel: 0, meal: null, mealRun: 0,
     story: null, seen: [], log: [], watch: {}, signs: null, from: null,
     pending: { speed: 0, endurance: 0, technique: 0, walls: 0 }, recent: { speed: 0, endurance: 0, technique: 0, walls: 0 }, idle: { speed: 0, endurance: 0, technique: 0, walls: 0 },
-    pace: { sprint: 35, mid: 35, dist: 35 }, rival: S.RIVALS[Math.floor(Math.random() * S.RIVALS.length)], h2h: [0, 0] };
+    pace: { sprint: 35, mid: 35, dist: 35 }, plan: Object.assign({}, S.DEFAULT_PLAN), rival: S.RIVALS[Math.floor(Math.random() * S.RIVALS.length)], h2h: [0, 0] };
   for (const k in base) if (c[k] === undefined) c[k] = base[k];
-  c.v = 3; if (!c.offer) deal(c); if (!c.log.length) record(c); if (!c.signs) morning(c);
+  c.v = 4; if (!c.offer) deal(c); if (!c.log.length) record(c); if (!c.signs) morning(c);
   if (!c.from) c.from = Object.assign({}, c.stats);
   return c;
 }
@@ -147,7 +147,7 @@ function gains(c, set) {
   return out;
 }
 const cost = (c, set) => (set.fatigue > 0 ? Math.round(set.fatigue * 1.3 * (has(c, 'iron') ? 0.85 : 1) * (c.fuel ? 0.88 : 1)) : set.fatigue);
-/* Everything a practice will do, for showing before you commit. */
+/* Everything a practice will do. */
 const preview = (c, set) => Object.assign(gains(c, set), { fatigue: cost(c, set) }, set.conf ? { conf: set.conf } : {});
 
 /* Bank a stimulus: work to absorb, race-pace readiness, and the memory of what was trained. */
@@ -165,6 +165,7 @@ function night(c) {
   }
   for (const z of ZONES) c.pace[z] *= 0.91;
   c.fatigue *= FADE; if (has(c, 'healer')) c.fatigue = Math.max(0, c.fatigue - 3);
+  c.conf += (55 - c.conf) * 0.12;      // highs and lows both wear off
   c.days = Math.max(0, c.days - 1); record(c);
 }
 /* Points on the curves. In race speed, 100 fatigue costs what 45 points of fitness gives. */
@@ -255,7 +256,7 @@ function choose(c, side) {
 }
 
 /* Everything a race needs to know about the swimmer. */
-const raceOptions = (c, ev) => ({ pace: c.pace[zoneOf(ev.dist)], stats: Object.assign({}, c.stats), specialty: c.specialty, fatigue: c.fatigue, confidence: c.conf, fuel: c.fuel, perks: c.perks.slice(), nemesis: c.rival });
+const raceOptions = (c, ev) => ({ plan: Object.assign({}, c.plan), pace: c.pace[zoneOf(ev.dist)], stats: Object.assign({}, c.stats), specialty: c.specialty, fatigue: c.fatigue, confidence: c.conf, fuel: c.fuel, perks: c.perks.slice(), nemesis: c.rival });
 function afterRace(c, race, level) {
   const rows = race.results(), me = rows.find(r => r.you), them = rows.find(r => r.nemesis), id = race.ev.id, before = c.level;
   const pb = !race.dq && (!c.best[id] || me.time < c.best[id]); if (pb) c.best[id] = me.time;

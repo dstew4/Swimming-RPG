@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>Swimming RPG</title>
-<meta name="claude:search" content="A 3D swimming game with a light role-playing career. The player picks a real practice set and a dinner each day, handles small story events, levels up with perks and races a recurring rival, timing strokes, turns and pace in an arena pool. Also has quick races in 14 events. Sports RPG, arcade and rhythm game.">
-<meta name="description" content="Train, eat, taper and race. A 3D swimming RPG in your browser.">
+<meta name="claude:search" content="A 3D swimming RPG where the player is the coach. Pick a real practice set and a dinner each day, handle small story events, read the signs, taper, then set a race plan and watch the simulated race play out in an arena pool. Perks, levels and a recurring rival. Sports management RPG and simulation.">
+<meta name="description" content="You are the coach. Train a swimmer, set the race plan, then watch. A 3D swimming RPG in your browser.">
 <meta property="og:title" content="Swimming RPG">
-<meta property="og:description" content="Train, eat, taper and race. A 3D swimming RPG in your browser.">
+<meta property="og:description" content="You are the coach. Train a swimmer, set the race plan, then watch. A 3D swimming RPG in your browser.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,800&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -22,14 +22,10 @@
   <div id="call" aria-live="polite"></div>
   <div id="judge"></div>
   <div id="dash">
-    <div id="tankrow"><span>Energy</span><div id="tank"><i></i></div></div>
-    <div id="meter"><div id="zone"><b></b></div><div id="mark"></div><div id="limit"></div></div>
-    <div id="hint"></div>
-    <div id="gears"><button id="gdown" aria-label="Slower">−</button><span></span><span></span><span></span><span></span><button id="gup" aria-label="Faster">+</button></div>
+    <div id="hint" aria-live="polite"></div>
+    <div id="reads"><div><span>Effort</span><b id="effort"></b></div><div><span>Looks</span><b id="looks"></b></div><div><span id="splitlab">Split</span><b id="split"></b></div><div><span>Lane 5</span><b id="gap"></b></div></div>
+    <div id="watchrow"><span>Speed</span><button data-speed="1">1x</button><button data-speed="2">2x</button><button data-speed="4">4x</button><button id="bskip">Skip to finish</button></div>
   </div>
-  <button class="pad" id="padL" aria-label="Left arm">L</button>
-  <button class="pad" id="padA" aria-label="Start, turn or touch">Dive</button>
-  <button class="pad" id="padR" aria-label="Right arm">R</button>
 </div>
 <main id="ui"></main>
 <script src="vendor/three.min.js"></script>
