@@ -4,6 +4,7 @@
 const T = THREE, PI = Math.PI, clamp = Sim.clamp;
 const bump = (p, a, b) => (p <= a || p >= b ? 0 : Math.sin(PI * (p - a) / (b - a)));
 const mix = (a, b, k) => a + (b - a) * k;
+const L = Sim.LEN, H = L / 2;
 const laneZ = lane => (lane - 4.5) * 2.5;
 
 const NOISE = `
@@ -138,7 +139,7 @@ class World {
     this.scene.background = this.air.clone();
     this.scene.fog = new T.Fog(this.air.clone(), 45, 130);
     this.camera = new T.PerspectiveCamera(50, 1, .05, 220);
-    this.camPos = new T.Vector3(25, 12, 30); this.camAt = new T.Vector3(25, 0, 0);
+    this.camPos = new T.Vector3(H, 12, 30); this.camAt = new T.Vector3(H, 0, 0);
     this.scene.add(new T.HemisphereLight(0xffffff, 0x4bb8d0, 2.1));
     const sun = new T.DirectionalLight(0xfff4e0, 2.2); sun.position.set(12, 30, 16); this.scene.add(sun);
     this.time = { value: 0 }; this.hype = { value: .2 }; this.view = 'tv'; this.shake = 0;
@@ -159,14 +160,14 @@ class World {
       float box(vec2 p,vec2 c,vec2 h){vec2 d=abs(p-c)-h;return 1.-smoothstep(0.,.03,max(d.x,d.y));}
       void main(){
         bool wall=w.y>-2.38;
-        vec2 uv=wall?(abs(w.x)<.01||abs(w.x-50.)<.01?w.zy:w.xy):w.xz;
+        vec2 uv=wall?(abs(w.x)<.01||abs(w.x-25.)<.01?w.zy:w.xy):w.xz;
         vec3 c=vec3(.13,.70,.83);
         vec2 g=abs(fract(uv*2.)-.5);float line=smoothstep(.475,.5,max(g.x,g.y))*(1.-smoothstep(10.,34.,dep));
         c*=1.-.13*line; c*=.96+.08*hash(floor(uv*2.));
         float k=0.;
         if(!wall){float z=mod(w.z+10.,2.5)-1.25;
-          k=max(box(vec2(w.x,z),vec2(25.,0.),vec2(23.,.125)),max(box(vec2(w.x,z),vec2(2.,0.),vec2(.125,.5)),box(vec2(w.x,z),vec2(48.,0.),vec2(.125,.5))));}
-        else if(abs(w.x)<.01||abs(w.x-50.)<.01){float z=mod(w.z+10.,2.5)-1.25;
+          k=max(box(vec2(w.x,z),vec2(12.5,0.),vec2(10.5,.125)),max(box(vec2(w.x,z),vec2(2.,0.),vec2(.125,.5)),box(vec2(w.x,z),vec2(23.,0.),vec2(.125,.5))));}
+        else if(abs(w.x)<.01||abs(w.x-25.)<.01){float z=mod(w.z+10.,2.5)-1.25;
           k=max(box(vec2(z,w.y),vec2(0.,-1.1),vec2(.125,.9)),box(vec2(z,w.y),vec2(0.,-.55),vec2(.4,.125)));}
         c=mix(c,vec3(.02,.10,.22),k*.9);
         c+=vec3(.55,.62,.5)*caustic(w.xz*.75+w.y*.4,t)*.62;
@@ -174,8 +175,8 @@ class World {
         gl_FragColor=vec4(c,1.);}`, side: T.DoubleSide,
     });
     this.floorMat = floor;
-    const f = new T.Mesh(new T.PlaneGeometry(50, 20), floor); f.rotation.x = -PI / 2; f.position.set(25, -2.4, 0); this.scene.add(f);
-    for (const [x, z, ry, w] of [[0, 0, PI / 2, 20], [50, 0, -PI / 2, 20], [25, -10, 0, 50], [25, 10, PI, 50]]) {
+    const f = new T.Mesh(new T.PlaneGeometry(L, 20), floor); f.rotation.x = -PI / 2; f.position.set(H, -2.4, 0); this.scene.add(f);
+    for (const [x, z, ry, w] of [[0, 0, PI / 2, 20], [L, 0, -PI / 2, 20], [H, -10, 0, L], [H, 10, PI, L]]) {
       const m = new T.Mesh(new T.PlaneGeometry(w, 2.7), floor); m.position.set(x, -1.05, z); m.rotation.y = ry; this.scene.add(m);
     }
   }
@@ -208,7 +209,7 @@ class World {
         float fr=.03+.97*pow(1.-max(dot(n,v),0.),5.);
         vec3 r=reflect(-v,n);r.y=max(r.y,.02);
         vec2 q=p+r.xz*(15./r.y);
-        float panel=smoothstep(.72,.8,abs(fract(q.x/7.)-.5)*2.)*step(abs(q.y),24.)*step(abs(q.x-25.),42.);
+        float panel=smoothstep(.72,.8,abs(fract(q.x/7.)-.5)*2.)*step(abs(q.y),24.)*step(abs(q.x-12.5),29.);
         vec3 refl=mix(vec3(.30,.66,.80),vec3(1.,.99,.94),panel);
         vec3 c=mix(vec3(.02,.55,.72),refl,clamp(fr*1.25+panel*.20,0.,1.));
         float a=.26+clamp(fr*1.5,0.,.62)+panel*.24;
@@ -217,20 +218,20 @@ class World {
         c=mix(c,vec3(.95,.99,1.),f);a=mix(a,.95,f);
         gl_FragColor=vec4(c,a);}`,
     });
-    const m = new T.Mesh(new T.PlaneGeometry(50, 20, 120, 50), this.waterMat); m.rotation.x = -PI / 2; m.position.set(25, 0, 0); m.renderOrder = 2;
+    const m = new T.Mesh(new T.PlaneGeometry(L, 20, 60, 50), this.waterMat); m.rotation.x = -PI / 2; m.position.set(H, 0, 0); m.renderOrder = 2;
     this.scene.add(m);
   }
   buildLanes() {
     const g = new T.CylinderGeometry(.075, .075, .15, 8); g.rotateZ(PI / 2);
-    const n = 9 * 270, m = new T.InstancedMesh(g, new T.MeshStandardMaterial({ roughness: .4 }), n), o = new T.Object3D();
+    const n = 9 * 135, m = new T.InstancedMesh(g, new T.MeshStandardMaterial({ roughness: .4 }), n), o = new T.Object3D();
     const red = new T.Color(0xe5262b), yel = new T.Color(0xffce1f), blu = new T.Color(0x1758c9), grn = new T.Color(0x1f9d55), wht = new T.Color(0xffffff);
     let i = 0;
-    for (let l = 0; l < 9; l++) for (let k = 0; k < 270; k++) {
-      const x = .2 + k * (49.6 / 269);
+    for (let l = 0; l < 9; l++) for (let k = 0; k < 135; k++) {
+      const x = .2 + k * ((L - .4) / 134);
       o.position.set(x, .02 + Math.sin(x * 1.7) * .015, (l - 4) * 2.5); o.updateMatrix(); m.setMatrixAt(i, o.matrix);
       const main = l === 3 || l === 4 || l === 5 ? yel : l === 0 || l === 8 ? grn : blu;
-      const mark = Math.abs(x - 15) < .3 || Math.abs(x - 35) < .3;
-      m.setColorAt(i++, x < 5 || x > 45 || mark ? red : Math.floor(k / 5) % 2 && main !== yel ? wht : main);
+      const mark = Math.abs(x - Sim.LIMIT) < .3 || Math.abs(x - L + Sim.LIMIT) < .3;
+      m.setColorAt(i++, x < 5 || x > L - 5 || mark ? red : Math.floor(k / 5) % 2 && main !== yel ? wht : main);
     }
     this.scene.add(m);
     // Pace line: where a par swim would be right now.
@@ -247,8 +248,8 @@ class World {
     const S = this.scene, std = (color, r) => new T.MeshStandardMaterial({ color, roughness: r ?? .8 });
     const box = (w, h, d, mat, x, y, z) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); S.add(m); return m; };
     const deck = std(0x9fb9c4, .7), edge = std(0xffffff), steel = std(0x2d3f4c, .4);
-    box(12, .5, 34, deck, -6, .05, 0); box(12, .5, 34, deck, 56, .05, 0);
-    box(50, .5, 7, deck, 25, .05, -13.5); box(50, .5, 7, deck, 25, .05, 13.5);
+    box(12, .5, 34, deck, -6, .05, 0); box(12, .5, 34, deck, L + 6, .05, 0);
+    box(L, .5, 7, deck, H, .05, -13.5); box(L, .5, 7, deck, H, .05, 13.5);
     // Blocks
     for (let l = 1; l <= 8; l++) {
       const z = laneZ(l);
@@ -257,11 +258,11 @@ class World {
       const num = new T.MeshBasicMaterial({ map: this.label(String(l), l === 4 ? '#ffce1f' : '#ffffff', '#0b2c3d', 128, 96, 90) });
       const back = new T.Mesh(new T.PlaneGeometry(.5, .38), num); back.position.set(-.71, .5, z); back.rotation.y = -PI / 2; S.add(back);
       const front = new T.Mesh(new T.PlaneGeometry(.46, .3), num); front.position.set(-.135, .5, z); front.rotation.y = PI / 2; S.add(front);
-      for (const x of [.04, 49.96]) { const pad = new T.Mesh(new T.PlaneGeometry(2.2, .3), new T.MeshBasicMaterial({ color: 0xffce1f, side: T.DoubleSide })); pad.position.set(x, .14, z); pad.rotation.y = PI / 2; S.add(pad); }
+      for (const x of [.04, L - .04]) { const pad = new T.Mesh(new T.PlaneGeometry(2.2, .3), new T.MeshBasicMaterial({ color: 0xffce1f, side: T.DoubleSide })); pad.position.set(x, .14, z); pad.rotation.y = PI / 2; S.add(pad); }
     }
     // Backstroke flags
     const tri = new T.BufferGeometry(); tri.setAttribute('position', new T.Float32BufferAttribute([0, 0, -.13, 0, 0, .13, 0, -.32, 0], 3)); tri.computeVertexNormals();
-    for (const x of [5, 45]) {
+    for (const x of [5, L - 5]) {
       for (const z of [-11, 11]) box(.07, 2.3, .07, steel, x, 1.4, z);
       for (let i = 0; i < 44; i++) {
         const f = new T.Mesh(tri, new T.MeshBasicMaterial({ color: [0xe5262b, 0xffffff, 0x1758c9, 0xffce1f][i % 4], side: T.DoubleSide }));
@@ -273,11 +274,11 @@ class World {
     const stand = (along, x0, x1, base, dir) => {
       for (let r = 0; r < 9; r++) {
         const off = base + r * 1.0, y = .9 + r * .62, len = x1 - x0, mid = (x0 + x1) / 2;
-        if (along === 'x') box(len, y, 1, conc, mid, y / 2, dir * (off + .5)); else box(1, y, len, conc, dir > 0 ? off + .5 : 50 - off - .5, y / 2, mid);
-        for (let a = x0 + .4; a < x1 - .3; a += .72) if (Math.random() < .86) seats.push(along === 'x' ? [a, y, dir * (off + .5)] : [dir > 0 ? off + .5 : 50 - off - .5, y, a]);
+        if (along === 'x') box(len, y, 1, conc, mid, y / 2, dir * (off + .5)); else box(1, y, len, conc, dir > 0 ? off + .5 : L - off - .5, y / 2, mid);
+        for (let a = x0 + .4; a < x1 - .3; a += .72) if (Math.random() < .86) seats.push(along === 'x' ? [a, y, dir * (off + .5)] : [dir > 0 ? off + .5 : L - off - .5, y, a]);
       }
     };
-    stand('x', -10, 60, 17, -1); stand('x', -10, 60, 17, 1); stand('z', -15, 15, 62, 1);
+    stand('x', -10, L + 10, 17, -1); stand('x', -10, L + 10, 17, 1); stand('z', -15, 15, L + 12, 1);
     const bg = new T.CapsuleGeometry(.2, .42, 3, 7); bg.translate(0, .4, 0);
     const hg = new T.SphereGeometry(.145, 8, 6); hg.translate(0, .98, 0);
     const bob = mat => { mat.onBeforeCompile = s => {
@@ -294,18 +295,18 @@ class World {
     S.add(cb, ch);
     // Barrier banners
     const ban = new T.MeshBasicMaterial({ map: this.label('SWIMMING RPG', '#0b4f8a', '#ffffff', 1024, 96, 74) });
-    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(10, .95), ban); m.position.set(i * 10, .8, s * 16.9); if (s > 0) m.rotation.y = PI; S.add(m); }
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(10, .95), ban); m.position.set(i * 10 - 2.5, .8, s * 16.9); if (s > 0) m.rotation.y = PI; S.add(m); }
     // Shell: far walls and roof lights
-    const wall = std(0xa9cfdc); box(100, 26, .5, wall, 25, 11, -28); box(100, 26, .5, wall, 25, 11, 28); box(.5, 26, 58, wall, 74, 11, 0); box(.5, 26, 58, wall, -16, 11, 0);
-    box(100, .5, 58, std(0x8fbccb), 25, 20, 0);
+    const wall = std(0xa9cfdc); box(66, 26, .5, wall, 16.5, 11, -28); box(66, 26, .5, wall, 16.5, 11, 28); box(.5, 26, 58, wall, L + 24, 11, 0); box(.5, 26, 58, wall, -16, 11, 0);
+    box(66, .5, 58, std(0x8fbccb), 16.5, 20, 0);
     const lamp = new T.MeshBasicMaterial({ color: 0xffffff });
-    for (let i = -1; i < 9; i++) box(1.2, .2, 46, lamp, i * 7 + 1, 19.6, 0);
+    for (let i = -1; i < 7; i++) box(1.2, .2, 46, lamp, i * 7 + 1, 19.6, 0);
     // Scoreboard
     const c = this.board = document.createElement('canvas'); c.width = 1024; c.height = 512;
     this.boardTex = new T.CanvasTexture(c); this.boardTex.colorSpace = T.SRGBColorSpace;
     const scr = new T.MeshBasicMaterial({ map: this.boardTex });
-    box(17, 8.7, .4, steel, 25, 12.2, -26.4); const a = new T.Mesh(new T.PlaneGeometry(16.4, 8.2), scr); a.position.set(25, 12.2, -26.1); S.add(a);
-    box(.4, 7, 13.6, steel, 72.6, 12.5, 0); const b = new T.Mesh(new T.PlaneGeometry(13, 6.5), scr); b.position.set(72.3, 12.5, 0); b.rotation.y = -PI / 2; S.add(b);
+    box(17, 8.7, .4, steel, H, 12.2, -26.4); const a = new T.Mesh(new T.PlaneGeometry(16.4, 8.2), scr); a.position.set(H, 12.2, -26.1); S.add(a);
+    box(.4, 7, 13.6, steel, L + 22.6, 12.5, 0); const b = new T.Mesh(new T.PlaneGeometry(13, 6.5), scr); b.position.set(L + 22.3, 12.5, 0); b.rotation.y = -PI / 2; S.add(b);
     this.drawBoard('SWIMMING RPG', []);
   }
   drawBoard(title, rows) {
@@ -337,14 +338,14 @@ class World {
     const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.fov = w < h ? 68 : 50; this.camera.updateProjectionMatrix();
   }
-  line(show, d) { this.pace.visible = show && d > .5; if (show) this.pace.position.x = d % 100 > 50 ? 100 - d % 100 : d % 100; }
+  line(show, d) { this.pace.visible = show && d > .5; if (show) this.pace.position.x = d % (2 * L) > L ? 2 * L - d % (2 * L) : d % (2 * L); }
 
   /* s: {d, lengths, stroke, phase, under, state, crouch, turnK, v} */
   placeSwimmer(sw, s, dt) {
-    const lap = Math.min(s.lengths - 1, Math.floor(s.d / 50)), x = s.d - lap * 50, dir = lap % 2 ? -1 : 1, t = this.time.value;
-    const wx = dir > 0 ? x : 50 - x, z = laneZ(sw.lane), back = s.stroke === 'Backstroke', wake = this.wakes[sw.lane - 1];
+    const lap = Math.min(s.lengths - 1, Math.floor(s.d / L)), x = s.d - lap * L, dir = lap % 2 ? -1 : 1, t = this.time.value;
+    const wx = dir > 0 ? x : L - x, z = laneZ(sw.lane), back = s.stroke === 'Backstroke', wake = this.wakes[sw.lane - 1];
     sw.root.visible = true; sw.root.rotation.y = dir > 0 ? 0 : PI;
-    let y = 0, px = wx + dir * mix(.8, -1.1, x / 50), foam = 0;
+    let y = 0, px = wx + dir * mix(.8, -1.1, x / L), foam = 0;
     if (s.state === 'set') {
       if (back) { sw.wallHold(); px = .72; y = -.15; } else { sw.stand(s.crouch); px = -.42; y = .8; }
       sw.air = true; sw.wasUp = false;
@@ -389,7 +390,7 @@ class World {
     const p = this._p || (this._p = new T.Vector3()), a = this._a || (this._a = new T.Vector3()), t = this.time.value;
     const tall = innerHeight > innerWidth; let ease = 3.2;
     const z = laneZ(4);
-    if (f.mode === 'orbit') { p.set(25 + Math.cos(t * .05 + 2.2) * 25, 6.5 + Math.sin(t * .11) * 1.5, 14 * Math.sin(t * .05 + 2.2) * .4 + 11); a.set(25 + Math.cos(t * .05 + 2.2) * 6, 0, -4); ease = 1; }
+    if (f.mode === 'orbit') { p.set(H + Math.cos(t * .05 + 2.2) * 15, 6.5 + Math.sin(t * .11) * 1.5, 14 * Math.sin(t * .05 + 2.2) * .4 + 11); a.set(H + Math.cos(t * .05 + 2.2) * 6, 0, -4); ease = 1; }
     else if (f.mode === 'intro') { p.set(4.6, 1.5, z + mix(6.5, 2.4, f.k)); a.set(-.6, .95, z + mix(3, -.2, f.k)); ease = 2; }
     else if (f.mode === 'set') { p.set(-3.6, 2.5, z + 2.6); a.set(5, .1, z - .5); ease = 2.4; }
     else if (f.mode === 'finish') { p.set(f.x - f.dir * 4.6, 2.0, z + 3.4); a.set(f.x, .2, z); ease = 2; }

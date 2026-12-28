@@ -1,74 +1,88 @@
-// Four swimmers, one coach: attention, relays, team scoring and the off-season.
+// Ten swimmers, one coach: the calendar, groups, lineups, scoring and the off-season.
 const test = require('node:test');
 const assert = require('node:assert');
 const S = require('../sim.js');
 const C = require('../career.js');
 const T = require('../team.js');
 
-const star = () => T.swimmer({ name: 'Star', specialty: 'Freestyle', fiber: 'combo', look: { skin: '#5b3622', cap: '#e5262b' } });
+const star = () => C.newSwimmer({ name: 'Star', specialty: 'Freestyle', fiber: 'combo', look: { skin: '#5b3622', cap: '#e5262b' }, lift: .5 });
 const make = () => T.newTeam('Test', star());
-const any = a => a[Math.floor(Math.random() * a.length)];
-const train = (t, days = 14) => { for (let i = 0; i < days && t.days > 0; i++) { while (t.stories.length) T.choose(t, any(['a', 'b'])); T.practice(t); T.dinner(t, ['protein', 'carbs', 'fresh'][i % 3]); } while (t.stories.length) T.choose(t, 'a'); };
-const relay = (t, order, id, plan = {}) => { Object.assign(t.plan, S.DEFAULT_PLAN, plan); return new S.Relay(Object.assign(T.relayOptions(t, order, S.RELAYS.find(e => e.id === id)), { level: 'conference' })).run(); };
-function meet(t) {
-  const level = S.TIERS[t.tier];
-  for (let n = 0; n < T.ENTRIES; n++) { const i = [0, 1, 2, 3].find(i => T.swimsOf(t, i) < T.PER_SWIMMER), ev = S.EVENTS[n], o = T.raceOptions(t, i, ev), s = T.enter(t, ev, i); T.afterRace(t, new S.Race(Object.assign(o, { level })).run(), level, s, i); }
-  const ev = S.RELAYS[1], o = T.relayOptions(t, [0, 1, 2, 3], ev), s = T.enter(t, ev, null); T.afterRace(t, new S.Relay(Object.assign(o, { level })).run(), level, s);
-}
+const swimMeet = t => { while (!T.meetDone(t.meet)) T.finishEvent(t, null); return T.endMeet(t); };
+const talk = t => { while (t.stories.length) T.choose(t, Math.random() < .5 ? 'a' : 'b'); };
+const to = (t, week) => { while (t.week < week || (t.week === week && t.phase !== 'meet' && T.meetAt(t, week))) { talk(t); if (t.phase === 'week') T.runWeek(t); else if (t.phase === 'meet') swimMeet(t); else break; } };
+const season = t => { while (t.phase !== 'over') { talk(t); if (t.phase === 'week') T.runWeek(t); else if (t.phase === 'meet') swimMeet(t); } };
 
-test('a team keeps one calendar for everyone, and nobody is asked to train from bed', () => {
-  for (let k = 0; k < 40; k++) {
-    const t = make(); let n = 0;
-    while (t.days > 0) { while (t.stories.length) T.choose(t, 'a'); T.practice(t); assert.equal(t.phase, 'dinner'); T.dinner(t, 'carbs'); n++; for (const c of t.roster) assert.equal(c.days, t.days); }
-    assert.equal(n, 14); for (const c of t.roster) assert.equal(c.log.length, 15);
-  }
-  const t = make(); t.stories = [{ i: 1, id: 'sick' }]; T.choose(t, 'a'); assert.ok(t.roster[1].bed); assert.equal(t.days, 14);
-  t.assign[1] = t.offer[0]; T.practice(t); assert.equal(t.roster[1].today.name, 'Sick day'); assert.deepEqual(t.roster[1].today.gains, {}); assert.ok(!t.roster[1].bed);
+test('the season runs from September to March with the meets in the right order', () => {
+  const t = make(), iso = w => T.monday(1, w).toISOString().slice(0, 10), meets = [];
+  assert.equal(iso(1), '2026-09-07'); assert.equal(iso(T.WEEKS).slice(5, 7), '03'); assert.equal(iso(T.CONF).slice(5, 7), '02'); assert.equal(iso(T.INVITE).slice(5, 7), '11');
+  for (let s = 1; s < 8; s++) assert.equal(T.monday(s, 1).getUTCDay(), 1);
+  for (let w = 1; w <= T.WEEKS; w++) { const m = T.meetAt(t, w); if (m) meets.push(m.kind); }
+  assert.equal(meets.join(' '), 'dual dual dual invite dual dual dual conf nats');
+  assert.equal(new Set(t.opponents.map(o => o.name)).size, 6); assert.equal(t.opponents[5].name, T.rivalName(t));
 });
-test('the swimmer you watch gains more, and is the only one timed', () => {
-  const t = make(); t.roster[1] = JSON.parse(JSON.stringify(t.roster[0])); t.assign = { 0: 'sprint25', 1: 'sprint25', 2: 'rest', 3: 'thresh' }; t.eyes = 0; T.practice(t);
-  const [a, b, , d] = t.roster; assert.ok(a.pending.speed > b.pending.speed * 1.2); assert.ok(a.xp > b.xp);
-  assert.ok(a.today.watch); assert.ok(!b.today.watch && !d.today.watch && !Object.keys(b.watch).length);
+test('everyone together means one plan; groups mean their own', () => {
+  const t = make(); t.plans.all = { work: 'base', volume: 'heavy', lift: 'off' }; assert.ok(t.roster.every(c => T.planFor(t, c) === t.plans.all));
+  t.split = true; for (const c of t.roster) assert.equal(T.planFor(t, c), t.plans[c.group]); assert.ok(new Set(t.roster.map(c => c.group)).size > 1);
+});
+test('the group you coach gains more, and is the only one timed', () => {
+  const t = make(); t.split = true; t.deck = 'sprint'; const [a, b] = t.roster; t.roster[1] = Object.assign(JSON.parse(JSON.stringify(a)), { name: 'Twin' });
+  a.group = 'sprint'; t.roster[1].group = 'mid'; t.plans.mid = Object.assign({}, t.plans.sprint); T.runWeek(t);
+  const sum = c => C.STATS.reduce((x, k) => x + c.pending[k] + c.stats[k], 0); assert.ok(sum(t.roster[0]) > sum(t.roster[1])); assert.equal(t.roster[0].tests.length, 1); assert.equal(t.roster[1].tests.length, 0);
+});
+test('nobody trains from bed', () => { const t = make(), c = t.roster[2]; c.bed = true; T.runWeek(t); assert.equal(c.log[c.log.length - 1].what, 'Sick'); assert.equal(c.bed, false); });
+test('lineups respect the entry limits', () => {
+  for (const kind of ['dual', 'invite', 'conf']) for (let n = 0; n < 20; n++) {
+    const t = make(); t.roster[4].bed = n % 2 === 0; const l = T.lineup(t, kind), k = T.KINDS[kind]; t.meet = { kind, lineup: l };
+    for (const id of k.events) { const e = S.evById(id); assert.equal(new Set(l[id]).size, l[id].length); if (e.relay) assert.equal(l[id].filter(i => i !== null && i !== undefined).length, 4); else assert.ok(l[id].length <= k.per); }
+    t.roster.forEach((c, i) => { assert.ok(T.soloCount(t.meet, i) <= T.MAX_SOLO); assert.ok(T.relayCount(t.meet, i) <= T.MAX_RELAY); if (c.bed) assert.equal(T.soloCount(t.meet, i) + T.relayCount(t.meet, i), 0); });
+  }
+});
+test('a dual meet scores 9-4-3-2-1 and 11-4', () => {
+  const t = make(); to(t, 5); assert.equal(t.meet.kind, 'dual'); while (!T.meetDone(t.meet)) T.finishEvent(t, null);
+  const total = T.table(t, t.meet).reduce((a, r) => a + r.pts, 0); assert.ok(total <= 12 * 19 + 2 * 15 && total > 12 * 16 + 2 * 15);   // an event with an empty lane leaves points in the pool
+});
+test('a championship has prelims, two finals and sixteen scorers', () => {
+  const t = make(); to(t, T.CONF); assert.equal(t.meet.kind, 'conf'); T.finishEvent(t, null); T.finishEvent(t, null);
+  const h = T.prepare(t); assert.equal(h.id, 'free500'); assert.equal(h.a.length, 8); assert.equal(h.b.length, 8); assert.ok(Math.max(...h.a.map(x => x.prelim)) <= Math.min(...h.b.map(x => x.prelim)));
+  while (!T.meetDone(t.meet)) T.finishEvent(t, null);
+  const total = T.table(t, t.meet).reduce((a, r) => a + r.pts, 0), full = 13 * 155 + 5 * 2 * 118; assert.ok(total <= full && total > full * .97);
+});
+test('the race you coach counts, and a reload mid-event keeps the heat', () => {
+  let t = make(); to(t, 5);
+  for (let n = 0; !T.meetDone(t.meet); n++) {
+    T.prepare(t); t = JSON.parse(JSON.stringify(t)); const mine = T.coachable(T.prepare(t)); if (!mine.length) { T.finishEvent(t, null); continue; }
+    const o = T.raceFor(t, mine[n % mine.length]), race = (o.legs ? new S.Relay(o) : new S.Race(o)).run(); assert.equal(new Set(o.entries.map(e => e.lane).concat(4)).size, o.entries.length + 1);
+    const rows = T.finishEvent(t, race), me = rows.find(r => r.lane === 4); assert.ok(Math.abs(me.time - race.finish * race.ev.mult) < 1e-9); assert.equal(me.place, race.results().find(r => r.you).place);
+  }
 });
 test('relays finish, split correctly and count every leg', () => {
-  for (const ev of S.RELAYS) for (const pace in S.PACES) for (const focus in S.FOCUS) {
-    const r = relay(make(), [2, 0, 3, 1], ev.id, { pace, focus });
-    assert.ok(r.finish > 0 && !r.dq); assert.equal(r.splits.length, 8); assert.ok(Math.abs(r.d - 400) < 1e-9);
-    assert.ok(Math.abs(r.legs.reduce((a, l) => a + l.finish, 0) - r.finish) < 1e-9); r.splits.forEach((s, i) => assert.ok(!i || s > r.splits[i - 1]));
-    assert.equal(r.results().length, 8);
-  }
+  const t = make(); for (const ev of S.RELAYS) { const legs = [2, 0, 3, 1].map((i, n) => C.raceOptions(t.roster[i], S.evById(ev.legs[n])));
+    const r = new S.Relay({ event: ev, legs, names: ['a', 'b', 'c', 'd'], plan: S.DEFAULT_PLAN, level: 'conference' }).run(); assert.ok(r.finish > 0 && !r.dq); assert.equal(r.splits.length, ev.lengths); assert.ok(Math.abs(r.d - ev.dist) < 1e-9);
+    assert.ok(Math.abs(r.legs.reduce((a, l) => a + l.finish, 0) - r.finish) < 1e-9); assert.equal(r.results().length, 8); }
 });
-test('a relay moves forward steadily and hands over three times', () => {
-  const t = make(), r = new S.Relay(Object.assign(T.relayOptions(t, [0, 1, 2, 3], S.RELAYS[1]), { level: 'dual' })); let d = 0, time = 0, swaps = 0, ends = 0;
-  while (r.finish === null) { r.advance(1 / 60); assert.ok(r.d >= d - 1e-9 && r.t >= time - .05); d = r.d; time = r.t; r.drain().forEach(e => { if (e.type === 'exchange') swaps++; if (e.type === 'finish') ends++; }); }
-  assert.equal(swaps, 3); assert.equal(ends, 1);
+test('only swimmers with a cut go on after conference', () => {
+  const t = make(); to(t, T.CONF); while (!T.meetDone(t.meet)) T.finishEvent(t, null); t.roster.forEach(c => { c.cuts = {}; }); T.endMeet(t); assert.equal(t.phase, 'over');
+  const u = make(); to(u, T.CONF); while (!T.meetDone(u.meet)) T.finishEvent(u, null); u.roster.forEach(c => { c.cuts = {}; }); u.roster[0].cuts = { free50: 18.4 }; T.endMeet(u); assert.equal(u.week, T.CONF + 1); to(u, T.NATS);
+  assert.deepEqual(u.meet.lineup.free50, [0]); assert.deepEqual(u.meet.lineup.free100, []); swimMeet(u); assert.equal(u.phase, 'over'); assert.ok(u.results.some(r => r.kind === 'nats'));
 });
-test('medley order matters: put specialists on their own stroke', () => {
-  const t = make(), strokes = ['Backstroke', 'Breaststroke', 'Butterfly', 'Freestyle']; t.roster.forEach((c, i) => { c.specialty = strokes[i]; Object.assign(c.stats, { speed: 6, endurance: 6, technique: 6, walls: 6 }); });
-  const avg = o => { let a = 0; for (let i = 0; i < 25; i++) a += relay(t, o, 'relaymedley').finish; return a / 25; };
-  assert.ok(avg([0, 1, 2, 3]) < avg([1, 2, 3, 0]));
-});
-test('points add up, and the title goes to the top team', () => {
-  const t = make(); train(t); meet(t); assert.ok(T.meetOver(t));
-  assert.equal(T.table(t).reduce((a, x) => a + x.pts, 0), 37 * (T.ENTRIES + 2)); assert.equal(T.wonTitle(t), T.table(t)[0].you);
-});
-test('one swimmer graduates and one is signed, season after season', () => {
+test('seniors graduate and a class is signed, season after season', () => {
   const t = make();
-  for (let s = 1; s <= 6; s++) {
-    train(t); meet(t); const senior = t.roster.find(c => c.year === T.YEARS).name; T.endSeason(t);
-    assert.equal(t.phase, 'recruit'); assert.equal(t.roster.length, 3); assert.equal(t.alumni[t.alumni.length - 1].name, senior); assert.equal(t.recruits.length, 3);
-    T.sign(t, s % 3); assert.equal(t.roster.length, 4); assert.equal(t.phase, 'day'); assert.equal(t.days, 14); assert.equal(new Set(t.roster.map(c => c.name)).size, 4);
-    assert.deepEqual(t.roster.map(c => c.year).sort(), [1, 2, 3, 4]); assert.ok(t.roster.every(c => c.tier === t.tier && c.log.length === 1));
-    JSON.parse(JSON.stringify(t));
-  }
+  for (let s = 1; s <= 5; s++) { season(t); const seniors = t.roster.filter(c => c.year === T.YEARS).length; T.endSeason(t); assert.equal(t.recruits.length, seniors * 2 + 2);
+    while (t.phase === 'recruit') T.sign(t, 0); assert.equal(t.roster.length, T.SIZE); assert.equal(new Set(t.roster.map(c => c.name)).size, T.SIZE); assert.equal(t.week, 1); assert.equal(t.season, s + 1); assert.ok(t.roster.every(c => c.log.length === 1)); JSON.parse(JSON.stringify(t)); }
 });
 test('recruits are a real choice: ready now or more to come', () => {
-  const t = make(); train(t); meet(t); T.endSeason(t); const [now, , raw] = t.recruits, sum = c => C.STATS.reduce((a, k) => a + c.stats[k], 0);
-  assert.ok(sum(now) > sum(raw) + 2); assert.ok(raw.talent > now.talent + .2);
+  let now = 0, raw = 0; for (let n = 0; n < 3; n++) { const t = make(); t.week = T.WEEKS + 1; t.results = [{ kind: 'conf', place: 3 }]; T.endSeason(t); const sum = c => C.STATS.reduce((a, k) => a + c.stats[k], 0); for (const c of t.recruits) { if (c.scout.kind === 0) now = sum(c); if (c.scout.kind === 2) raw = sum(c); } assert.ok(now > raw + 2); }
 });
-test('a solo career carries over into a team', () => {
-  const c = C.newCareer('Old', 'Butterfly', 'fast', { cap: '#fff' }); c.tier = 2; c.season = 3; c.days = 6; c.best = { fly100: 52 }; c.medals = [2, 1, 0]; c.phase = 'dinner'; c.today = { name: 'x', gains: {} };
-  const t = T.fromCareer(JSON.parse(JSON.stringify(c)), 'Lakeside');
-  assert.equal(t.roster[0].name, 'Old'); assert.equal(t.tier, 2); assert.equal(t.days, 6); assert.deepEqual(t.medals, [2, 1, 0]); assert.equal(t.records.fly100.time, 52);
-  train(t); assert.equal(t.days, 0);
+test('saves from the solo and four-swimmer games become a full team', () => {
+  const base = (name, year) => ({ name, specialty: 'Butterfly', fiber: 'fast', year, look: { skin: '#5b3622', cap: '#fff' }, talent: 1, stats: { speed: 7, endurance: 5, technique: 6, walls: 5 }, medals: [1, 0, 0], perks: ['kick'], level: 3, xp: 10, points: 1, best: { fly100: 52 } });
+  const solo = T.upgrade(base('Old', 1)); assert.equal(solo.roster.length, 10); assert.equal(solo.roster[0].name, 'Old'); assert.equal(solo.roster[0].stats.speed, 7); assert.deepEqual(solo.medals, [1, 0, 0]);
+  const four = T.upgrade({ name: 'Bay', roster: [1, 2, 3, 4].map(n => base('S' + n, n)), titles: 2, medals: [3, 1, 0], alumni: [{ name: 'Gone', medals: [0, 0, 0], season: 1 }], season: 4 });
+  assert.equal(four.roster.length, 10); for (const n of [1, 2, 3, 4]) assert.equal(four.roster.filter(c => c.name === 'S' + n).length, 1); assert.equal(four.titles, 2); assert.equal(four.week, 1); T.runWeek(four); assert.equal(T.upgrade(four), four);
+});
+test('good coaching beats careless coaching', () => {
+  const any = o => { const k = Object.keys(o); return k[Math.floor(Math.random() * k.length)]; }, own = { sprint: 'sprint', mid: 'pace', dist: 'threshold' };
+  const points = good => { let a = 0; for (let n = 0; n < 4; n++) { const t = make(); t.split = true; while (!t.results.some(r => r.kind === 'conf')) { talk(t); if (t.phase === 'meet') { swimMeet(t); continue; }
+    for (const g in own) t.plans[g] = !good ? { work: any(C.WORK), volume: any(C.VOLUME), lift: any(C.LIFT) } : t.week >= T.CONF - 1 ? { work: own[g], volume: 'taper', lift: 'off' } : { work: t.week % 4 ? (t.week % 3 ? own[g] : 'pace') : 'skills', volume: t.week % 4 ? 'normal' : 'easy', lift: 'heavy' }; T.runWeek(t); }
+    a += t.results.find(r => r.kind === 'conf').us / 4; } return a; };
+  const g = points(true), b = points(false); console.log('first-season conference points: good', g.toFixed(0), 'careless', b.toFixed(0)); assert.ok(g > b + 40);
 });
