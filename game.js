@@ -180,6 +180,17 @@ const GROUP = Object.fromEntries(T.GROUPS), first = c => esc(c.name.split(' ')[0
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dates = (t, w) => { const a = T.monday(t.season, w), b = new Date(+a + 5 * 864e5), m = d => MONTH[d.getUTCMonth()]; return `${m(a)} ${a.getUTCDate()} to ${m(a) === m(b) ? '' : m(b) + ' '}${b.getUTCDate()}`; };
 const evById = S.evById;
+const QUALITY = { speed: 'speed', endurance: 'endurance', technique: 'technique', walls: 'starts and turns' }, LOAD = { swim: 'Swimming', lift: 'Lifting', race: 'Racing', life: 'Life outside' };
+const shape = c => { const s = C.shape(c, save.team.roster); return s.even ? 'All-rounder for this team' : `Next to teammates: ahead on ${QUALITY[s.best]}, behind on ${QUALITY[s.worst]}`; };
+const short = e => e.dist + ' ' + SHORT[e.stroke].toLowerCase().replace('im', 'IM');
+const wrongGroup = (t, c) => t.split && Math.abs(C.ZONES.indexOf(c.group) - C.ZONES.indexOf(C.AIM[c.fiber])) > 1;
+const verdictTag = v => `<em class="${v.on ? 'good' : 'bad'}">${v.word}</em>`;
+/* Why one swimmer is more worn down than the next. Recovery itself is the same for everyone. */
+function tiredWhy(t, c) {
+  const why = C.causes(c.load), live = t.roster.filter(x => T.active(t, x)), mean = live.reduce((a, x) => a + x.fatigue, 0) / Math.max(1, live.length), d = c.fatigue - mean;
+  const than = d > 5 ? 'More tired than most of the team.' : d < -5 ? 'Fresher than most of the team.' : 'About as tired as the rest of the team.';
+  return `<p>${than} Everyone clears about a third of their fatigue a week${c.perks.includes('healer') ? ', and Good sleeper clears a little more' : ''}. What differs is how much goes in${c.perks.includes('iron') ? '. Iron shoulders takes 15% off practice' : ''}.</p>${why.map(([k, v]) => `<div class="stat" style="grid-template-columns:104px 1fr 48px"><span>${LOAD[k]}</span><div class="bar"><i style="width:${v * 100}%"></i></div><b>${Math.round(v * 100)}%</b></div>`).join('')}`;
+}
 
 function home() {
   clearPool(); const c = save.team;
@@ -195,6 +206,7 @@ function help(back) {
     <h3>The season</h3><p>Twenty-nine weeks, from Labor Day to late March. Six dual meets, a midseason invitational before Thanksgiving, conference in February, then nationals for anyone who makes a cut. Expect slow swims in the fall. Everyone is tired.</p>
     <h3>Training</h3><p>Each week, choose what the team works on, how much they swim and how much they lift. Keep everyone together, or split into sprint, middle distance and distance groups with their own weeks. Groups get work that suits them, but you can only stand on deck with one, and that group gets a little more from you and is the only one timed.</p>
     <p>Bodies adapt to the pace they train. Work counts only once they recover from it. The same week over and over stops working. About a third of fatigue clears each week, so a real taper takes two or three. Stay buried too long and people get sick.</p>
+    <p>Nobody recovers faster by nature. Some swimmers look worse because their group swam more, they lifted more, or they raced more. Tap a name to see where the fatigue came from.</p>
     <h3>Dual meets</h3><p>Fourteen events. Places score 9, 4, 3, 2, 1, and relays score 11 and 4. Three entries per event, three individual events per swimmer.</p>
     <h3>Championships</h3><p>Prelims, then an A final and a B final. The top 16 score, from 20 points down to 1, and relays count double. The assistant fills in a lineup and you can change it.</p>
     <h3>The race plan</h3><dl><dt>Pacing</dt><dd>When to spend the energy. The right moment depends on distance, endurance and how tired they are.</dd>
@@ -239,7 +251,7 @@ function hub() {
     <div class="cards plans">${keys.map(g => { const p = t.plans[g], who = live.filter(c => g === 'all' || c.group === g);
       return `<div class="group${t.split && t.deck === g ? ' eyes' : ''}"><button class="card" data-a="plan:${g}"><strong>${g === 'all' ? 'Whole team' : GROUP[g]}</strong><span class="kind">Change</span><span class="nt">${C.WORK[p.work].name}. ${C.board(p, t.week, false, g).yards.toLocaleString('en-US')} yards. ${C.LIFT[p.lift].name}.</span><span class="nt">${g === 'all' ? '' : who.map(first).join(', ')}</span></button>${t.split ? `<button class="eye" data-a="deck:${g}" aria-pressed="${t.deck === g}">${t.deck === g ? 'You are on deck here' : 'Coach this group'}</button>` : ''}</div>`; }).join('')}</div>
     <h3>Monday morning</h3><table class="log team"><tr><th>Swimmer</th><th>Pulse</th><th>Legs</th><th>Mood</th><th>Test set</th></tr>${live.map(c => { const x = c.tests[c.tests.length - 1], fresh = x && x.week === t.week - 1;
-      return `<tr><td><button class="nm" data-a="who:${t.roster.indexOf(c)}">${esc(c.name)}</button><small>${CLS[c.year]}, ${STROKE(c.specialty)}${t.split ? ', ' + { sprint: 'sprint', mid: 'mid', dist: 'distance' }[c.group] : ''}${C.perkOffer(c) ? ', <b>perk ready</b>' : ''}</small></td><td>${c.signs.pulse}</td><td>${c.bed ? 'Sick' : c.signs.legs}</td><td>${c.signs.mood}</td><td>${fresh ? S.formatTime(x.time) + `<small>${x.diff === null ? C.TEST[x.kind] : (x.diff < 0 ? '−' : '+') + Math.abs(x.diff).toFixed(2)}</small>` : ''}</td></tr>`; }).join('')}</table>
+      return `<tr><td><button class="nm" data-a="who:${t.roster.indexOf(c)}">${esc(c.name)}</button><small>${CLS[c.year]}, ${C.kind(c).replace(/^[SMD]/, x => x.toLowerCase())}${wrongGroup(t, c) ? `, <b>in ${GROUP[c.group].toLowerCase()} group</b>` : ''}${C.perkOffer(c) ? ', <b>perk ready</b>' : ''}</small></td><td>${c.signs.pulse}</td><td>${c.bed ? 'Sick' : c.signs.legs}${!c.bed && c.fatigue > 27 && C.causes(c.load).length ? `<small>${LOAD[C.causes(c.load)[0][0]].toLowerCase()}</small>` : ''}</td><td>${c.signs.mood}</td><td>${fresh ? S.formatTime(x.time) + `<small>${x.diff === null ? C.TEST[x.kind] : (x.diff < 0 ? '−' : '+') + Math.abs(x.diff).toFixed(2)}</small>` : ''}</td></tr>`; }).join('')}</table>
     <div class="row">${btn('go', away || !next ? 'Run the week' : 'Train, then race')}${away > 1 ? btn('jump', 'Repeat until meet week', true) : ''}${perks ? btn('perks', `Perks (${perks})`, true) : ''}</div>`, 'wide hub',
   { home, cal: calendar, team: teamPage, who: i => profile(+i), perks: allPerks, plan: planner, split: v => { t.split = v === '1'; hub(); }, deck: g => { t.deck = g; hub(); },
     go: () => { T.runWeek(t); hub(); },
@@ -274,7 +286,9 @@ function allPerks() {
 }
 function profile(i) {
   const t = save.team, c = t.roster[i], best = S.EVENTS.filter(e => c.best[e.id]);
-  show(`<div class="top"><h2>${esc(c.name)}</h2>${badge(c)}</div><p>${CLASS[c.year]}. ${c.specialty}. ${FIBER[c.fiber]}. Medals: ${medalText(c.medals)}.</p>${signs(c)}
+  show(`<div class="top"><h2>${esc(c.name)}</h2>${badge(c)}</div><p><strong>${C.kind(c)}</strong>, ${CLASS[c.year].toLowerCase()}. ${shape(c)}. Medals: ${medalText(c.medals)}.</p>${signs(c)}
+    <h3>What kind of swimmer</h3><dl><dt>Best events</dt><dd>${T.bestEvents(t, c, 3).map(short).join(', ')}, says the assistant</dd><dt>${FIBER[c.fiber]}</dt><dd>${C.RESPONDS[c.fiber]}</dd>${c.last ? `<dt>Last season</dt><dd>${c.last.word}. ${c.last.why}</dd>` : ''}</dl>
+    <h3>Why they feel this way</h3>${tiredWhy(t, c)}
     <h3>Training group</h3>${pick('group', T.GROUPS, c.group)}
     ${best.length ? `<h3>Best times</h3><table class="log"><tr><th>Event</th><th>Best</th><th>National cut</th></tr>${best.map(e => `<tr><td>${evName(e)}</td><td>${S.formatTime(c.best[e.id])}${c.cuts[e.id] ? '<small>Qualified</small>' : ''}</td><td>${e.id === 'free1000' ? '' : S.formatTime(T.cutTime(e))}</td></tr>`).join('')}</table>` : ''}
     <h3>Perks</h3>${c.perks.length ? `<dl>${c.perks.map(p => `<dt>${C.PERKS[p].name}</dt><dd>${C.PERKS[p].note}</dd>`).join('')}</dl>` : '<p>None yet. Practice and race to level up.</p>'}
@@ -284,7 +298,7 @@ function profile(i) {
 function teamPage() {
   const t = save.team, recs = S.EVENTS.concat(S.RELAYS).filter(e => t.records[e.id]);
   show(`<h2>${esc(t.name)}</h2><p>Season ${t.season}. Conference titles: ${t.titles}. Championship medals: ${medalText(t.medals)}.</p>
-    <table class="log">${t.roster.map((c, i) => `<tr><td><button class="nm" data-a="who:${i}">${esc(c.name)}</button></td><td>${CLASS[c.year]}</td><td>${STROKE(c.specialty)}, ${GROUP[c.group].toLowerCase()}</td></tr>`).join('')}</table>
+    <h3>Who is who</h3><div class="cards">${t.roster.map((c, i) => card('who:' + i, esc(c.name), `<b>${C.kind(c)}</b>. ${shape(c)}.<br>Best: ${T.bestEvents(t, c, 3).map(short).join(', ')}.${t.split ? `<br>${GROUP[c.group]} group${wrongGroup(t, c) ? ', which does not suit them' : ''}.` : ''}`, '', CLASS[c.year])).join('')}</div>
     ${t.history.length ? `<h3>Seasons</h3><table class="log">${t.history.slice().reverse().map(h => `<tr><td>Season ${h.season}</td><td>Duals ${h.duals[0]} and ${h.duals[1]}</td><td>${ord(h.conf)} in conference${h.nats ? `, ${ord(h.nats)} at nationals` : ''}</td></tr>`).join('')}</table>` : ''}
     ${recs.length ? `<h3>Team records</h3><table class="log">${recs.map(e => `<tr><td>${evName(e)}</td><td>${esc(t.records[e.id].name)}</td><td>${S.formatTime(t.records[e.id].time)}</td></tr>`).join('')}</table>` : ''}
     ${t.alumni.length ? `<h3>Alumni</h3><table class="log">${t.alumni.slice(-12).reverse().map(a => `<tr><td>${esc(a.name)}</td><td>Season ${a.season}</td><td>${medalText(a.medals).replace('none yet', 'no medals')}</td></tr>`).join('')}</table>` : ''}
@@ -377,19 +391,23 @@ function summary() {
   const t = save.team, conf = t.results.find(r => r.kind === 'conf'), nats = t.results.find(r => r.kind === 'nats'), going = t.roster.filter(c => c.year >= T.YEARS);
   show(`<h2>Season ${t.season} is over</h2><p>${conf.won ? 'Conference champions.' : `${ord(conf.place)} in conference.`} ${nats ? (nats.us ? `${ord(nats.place)} at nationals with ${nats.us} points.` : 'You raced at nationals but did not score.') : 'Nobody made a national cut this year.'} Dual meets: ${t.duals[0]} won, ${t.duals[1]} lost.</p>
     ${going.length ? `<h3>Graduating</h3><table class="log">${going.map(c => `<tr><td>${esc(c.name)}</td><td>${STROKE(c.specialty)}</td><td>${medalText(c.medals).replace('none yet', 'no medals')}</td></tr>`).join('')}</table>` : ''}
-    <div class="row">${btn('next', 'Off-season')}${btn('review', 'See the real curves', true)}</div>`, '', { review: () => review(0), next: () => { T.endSeason(t); store(); hub(); } });
+    <div class="row">${btn('next', 'Off-season')}${btn('review', 'Who peaked and why', true)}</div>`, '', { review: peaks, next: () => { T.endSeason(t); store(); hub(); } });
 }
-/* After the season, open the hood. */
+/* After the season, open the hood: everyone first, then one at a time. */
+function peaks() {
+  const t = save.team, all = t.roster.map((c, i) => ({ c, i, v: C.verdict(c, T.CONF) })), n = all.filter(x => x.v.on).length;
+  show(`<h2>Who peaked</h2><p>${n} of ${all.length} were at their best for conference. Tap anyone to see their season.</p><div class="cards">${all.sort((a, b) => a.v.on - b.v.on || a.c.group.localeCompare(b.c.group)).map(({ c, i, v }) => card('see:' + i, esc(c.name), `${v.why}${v.on ? '' : ` Best form was week ${v.week}.`}`, verdictTag(v), C.kind(c))).join('')}</div>
+    <div class="row">${btn('back', 'Back')}</div>`, 'wide', { back: summary, see: review });
+}
 function review(i) {
   i = +i || 0; const t = save.team, c = t.roster[i], L = c.log, names = { speed: 'Speed', endurance: 'Endurance', technique: 'Technique', walls: 'Walls' };
-  const at = L[Math.min(T.CONF, L.length - 1)], peak = L.slice(1, T.CONF + 1).reduce((a, b) => (b.form > a.form ? b : a), L[1]), on = at.form >= peak.form - 1.5;
-  const why = on ? '' : at.fat > 24 ? 'They were still carrying fatigue. Start the taper sooner, or bring the volume down further.' : 'The rest went on too long and fitness slipped away.';
-  show(`<h2>The real curves</h2>${pick('see', t.roster.map((x, k) => [String(k), esc(x.name)]), String(i))}<p style="margin-top:14px"><strong>${esc(c.name)} ${on ? 'peaked at conference.' : `peaked in week ${peak.week}, not at conference.`}</strong> ${why} Form is fitness with the tiredness taken off, and it is what they race with.</p>
+  const v = C.verdict(c, T.CONF);
+  show(`<h2>The real curves</h2>${pick('see', t.roster.map((x, k) => [String(k), esc(x.name)]), String(i))}<p style="margin-top:14px"><strong>${esc(c.name)}, ${C.kind(c).replace(/^[SMD]/, x => x.toLowerCase())}: ${v.word.toLowerCase()}${v.on ? ' at conference' : ''}.</strong> ${v.why} Form is fitness with the tiredness taken off, and it is what they race with.</p>
     <div class="legend"><span><i style="background:#0a78c2"></i>Fitness</span><span><i style="background:#7a3fb0"></i>Form</span><span><i style="background:#d8352a"></i>Fatigue</span></div>
     <div id="chart" tabindex="0" role="img" aria-label="Fitness, form and fatigue by week"><svg></svg><div id="tipbox" hidden></div></div>
     <h3>What you built</h3><table class="log">${C.STATS.map(k => `<tr><td>${names[k]}</td><td></td><td>${c.from[k].toFixed(1)} to ${c.stats[k].toFixed(1)}</td></tr>`).join('')}</table>
     <details><summary>Numbers by week</summary><table class="log"><tr><td>Week</td><td>Work</td><td>Fitness</td><td>Form</td><td>Fatigue</td></tr>${L.map(d => `<tr><td>${d.week}</td><td>${d.what || 'Start'}</td><td>${d.fit.toFixed(0)}</td><td>${d.form.toFixed(0)}</td><td>${d.fat.toFixed(0)}</td></tr>`).join('')}</table></details>
-    <div class="row">${btn('back', 'Back')}</div>`, 'wide', { back: summary, see: review });
+    <div class="row">${btn('back', 'Back')}</div>`, 'wide', { back: peaks, see: review });
   drawCurves(L);
 }
 function drawCurves(L) {

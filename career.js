@@ -114,6 +114,7 @@ function newSwimmer(o) {
 /* Everything that starts over in September. */
 function fresh(c) {
   Object.assign(c, { fatigue: 12, pending: zero(), recent: zero(), idle: zero(), pace: { sprint: 25, mid: 25, dist: 25 }, bed: false, cuts: {}, tests: [], from: Object.assign({}, c.stats) });
+  c.load = { swim: 12, lift: 0, race: 0, life: 0 };
   c.log = [Object.assign({ week: 0, what: null }, curve(c))]; morning(c); return c;
 }
 const has = (c, p) => c.perks.includes(p);
@@ -149,11 +150,17 @@ function trainWeek(c, plan, care, extra) {
   for (const k in got) c.pending[k] += got[k];
   for (const k in raw) { c.recent[k] += raw[k]; if (raw[k] >= .1) c.idle[k] = 0; }
   for (const z in w.pace) c.pace[z] = Math.min(100, c.pace[z] + w.pace[z] * v.pace * x.gain);
-  c.fatigue = clamp(c.fatigue + (v.cost * w.load + l.cost) * x.cost * (has(c, 'iron') ? .85 : 1), 0, 100);
+  const tough = x.cost * (has(c, 'iron') ? .85 : 1); tire(c, v.cost * w.load * tough, 'swim'); tire(c, l.cost * tough, 'lift');
   addXp(c, 6);
   return got;
 }
-function rest(c) { c.fatigue = Math.max(0, c.fatigue - 6); }
+/* All fatigue goes through here, so the game can say where it came from. c.load always adds up to c.fatigue. */
+function tire(c, n, from) {
+  if (!c.load) c.load = { swim: c.fatigue, lift: 0, race: 0, life: 0 };   // saves from before this was tracked
+  const old = c.fatigue; c.fatigue = clamp(old + n, 0, 100);
+  if (n > 0) c.load[from] += c.fatigue - old; else for (const k in c.load) c.load[k] *= old ? c.fatigue / old : 0;
+}
+function rest(c) { tire(c, -6); }
 /* Sunday: absorb, recover, lose what was neglected. Returns whether they come down sick. */
 function settle(c, week, what) {
   const sick = c.fatigue > 62 && Math.random() < (c.fatigue - 58) / 70;
@@ -164,8 +171,8 @@ function settle(c, week, what) {
     const [grace, loss] = RESIDUAL[k]; if (c.idle[k] > grace) c.stats[k] = Math.max(3, c.stats[k] - loss);
   }
   for (const z of ZONES) c.pace[z] *= .86;
-  c.fatigue = Math.max(0, c.fatigue * FADE - (has(c, 'healer') ? 3 : 0)); c.conf += (55 - c.conf) * .15;
-  c.log.push(Object.assign({ week, what }, curve(c))); morning(c);
+  tire(c, c.fatigue * (FADE - 1) - (has(c, 'healer') ? 3 : 0)); c.conf += (55 - c.conf) * .15;
+  c.log.push(Object.assign({ week, what, load: Object.assign({}, c.load) }, curve(c))); morning(c);
   return sick;
 }
 /* Points on the curves. */
@@ -191,7 +198,7 @@ function testSet(c, week) {
 function apply(c, e) {
   for (const k in e) {
     if (STATS.includes(k)) c.stats[k] = clamp(c.stats[k] + e[k] * .5, 0, 10);
-    else if (k === 'fatigue') c.fatigue = clamp(c.fatigue + e[k], 0, 100);
+    else if (k === 'fatigue') tire(c, e[k], 'life');
     else if (k === 'conf') c.conf = clamp(c.conf + e[k], 0, 100);
     else if (k === 'xp') addXp(c, e[k]);
   }
@@ -212,6 +219,36 @@ function choose(c, id, side) {
 /* Everything a race needs to know about the swimmer. */
 const raceOptions = (c, ev) => ({ pace: c.pace[zoneOf(ev.dist)], stats: Object.assign({}, c.stats), specialty: c.specialty, fatigue: c.fatigue, confidence: c.conf, perks: c.perks.slice() });
 
+/* ---------- Plain words about a swimmer ---------- */
+const NOUN = { Freestyle: 'freestyler', Butterfly: 'butterflyer', Backstroke: 'backstroker', Breaststroke: 'breaststroker', 'Individual Medley': 'IMer' };
+function kind(c) {
+  const i = ['fast', 'combo', 'slow'].indexOf(c.fiber), lead = c.specialty === 'Freestyle' ? ['Sprint', 'Middle-distance', 'Distance'] : c.specialty === 'Individual Medley' ? ['200', '200 and 400', '400'] : ['100', '100 and 200', '200'];
+  return lead[i] + ' ' + NOUN[c.specialty];
+}
+const RESPONDS = { fast: 'Speed work pays off quickest. Endurance comes slowly.', combo: 'Responds a little better than most to both speed and endurance work.', slow: 'Endurance work pays off quickest. Speed comes slowly.' };
+/* Best and worst quality next to their teammates, without the numbers. A whole team gets fit together, so raw values would make everyone sound alike. */
+function shape(c, team) { const d = k => c.stats[k] - team.reduce((a, x) => a + x.stats[k], 0) / team.length, s = STATS.slice().sort((a, b) => d(b) - d(a)); return { best: s[0], worst: s[3], even: d(s[0]) - d(s[3]) < .5 }; }
+/* Shares of the fatigue they carry, largest first. */
+function causes(load) { const sum = load ? Object.values(load).reduce((a, b) => a + b, 0) : 0; return sum < 1 ? [] : Object.entries(load).map(([k, v]) => [k, v / sum]).filter(x => x[1] > .03).sort((a, b) => b[1] - a[1]); }
+const list = a => (a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0]);
+/* Did they peak for the meet in week `end`, and if not, why? Early fall does not count: everyone is fresh in September. */
+function verdict(c, end) {
+  const L = c.log, at = L[Math.min(end, L.length - 1)], run = L.slice(Math.min(10, at.week), at.week + 1), peak = run.reduce((a, b) => (b.form > a.form ? b : a)), top = run.reduce((a, b) => (b.fit > a.fit ? b : a));
+  const recent = L.slice(Math.max(1, at.week - 5), at.week + 1), is = v => recent.filter(d => (d.what || '').endsWith(', ' + v)).map(d => d.week), heavy = is('heavy'), sick = recent.filter(d => d.what === 'Sick').map(d => d.week);
+  let taper = 0; while (at.week - taper > 0 && /, (taper|easy)$|^Sick$/.test(L[at.week - taper].what || '')) taper++;
+  const weeks = a => `week${a.length > 1 ? 's' : ''} ${list(a)}`, down = taper ? `${taper} light week${taper > 1 ? 's' : ''}` : 'No light weeks';
+  const lostFit = top.fit - at.fit, extra = .6 * (at.fat - peak.fat), src = causes(at.load).filter(x => x[0] !== 'swim' && x[1] > .25)[0];
+  if (at.fat > 28 || (peak.form - at.form > 1.5 && extra >= lostFit)) {
+    const why = [`${down} before the meet${taper ? ' was not enough' : ''}.`];
+    if (heavy.length) why.push(`Heavy yardage in ${weeks(heavy)} was still in their legs.`);
+    if (src) why.push({ lift: 'A lot of it was the weight room.', race: 'A lot of it was racing.', life: 'A lot of it came from outside the pool.' }[src[0]]);
+    return { on: false, word: 'Too tired', week: peak.week, why: why.join(' ') };
+  }
+  if (peak.form - at.form > 1.5 || (taper > 4 && lostFit > 2)) return { on: false, word: 'Lost fitness', week: peak.week, why: `${sick.length ? `Sick in ${weeks(sick)}. ` : ''}${taper > 3 ? `${down} was too long a rest.` : 'The work stopped building them.'} Fitness was best in week ${top.week}.` };
+  if (sick.length && taper && sick.includes(at.week - taper + 1)) return { on: true, word: 'Peaked', week: at.week, why: `Lucky timing: sick in ${weeks(sick)}, and the time off rested them.` };
+  return { on: true, word: 'Peaked', week: at.week, why: `${taper ? `${down} cleared the fatigue` : 'They arrived fresh'} and fitness held.` };
+}
+
 function perkOffer(c) {
   if (!c.points) return null;
   const left = Object.keys(PERKS).filter(p => !has(c, p));
@@ -221,8 +258,9 @@ function perkOffer(c) {
 }
 function takePerk(c, id) { c.perks.push(id); c.points--; c.perkOffer = null; }
 /* The summer: absorb what is left, then start again. */
-function summer(c) { for (const k of STATS) c.stats[k] = Math.min(10, c.stats[k] + c.pending[k] * .6); c.year++; return fresh(c); }
+/* end: the week of the big meet. */
+function summer(c, end) { if (end) c.last = verdict(c, end); for (const k of STATS) c.stats[k] = Math.min(10, c.stats[k] + c.pending[k] * .6); c.year++; return fresh(c); }
 
-const api = { STATS, WORK, VOLUME, LIFT, TEST, PERKS, STORY, TITLES, ZONES, AIM, zoneOf, board, newSwimmer, fresh, trainWeek, rest, settle, curve, morning, testSet, apply, choose, addXp, xpNeeded, title, raceOptions, perkOffer, takePerk, summer, shuffle };
+const api = { STATS, WORK, VOLUME, LIFT, TEST, PERKS, STORY, TITLES, ZONES, AIM, zoneOf, board, newSwimmer, fresh, trainWeek, rest, settle, curve, morning, testSet, apply, choose, addXp, xpNeeded, title, raceOptions, perkOffer, takePerk, summer, tire, kind, RESPONDS, shape, causes, verdict, shuffle };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Career = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -86,3 +86,8 @@ test('good coaching beats careless coaching', () => {
     a += t.results.find(r => r.kind === 'conf').us / 4; } return a; };
   const g = points(true), b = points(false); console.log('first-season conference points: good', g.toFixed(0), 'careless', b.toFixed(0)); assert.ok(g > b + 40);
 });
+
+test('the assistant sees swimmers as different, and points them at their own stroke', () => {
+  let own = 0; const lists = new Set(); for (let n = 0; n < 10; n++) { const t = make(); for (const c of t.roster) { const b = T.bestEvents(t, c, 3); lists.add(b.map(e => e.id).join()); if (b.some(e => e.stroke === c.specialty)) own++; } }
+  assert.ok(own > 90, String(own)); assert.ok(lists.size > 15);
+});

@@ -64,7 +64,7 @@ Short course yards: freestyle 50, 100, 200, 500, 1000 and 1650, 100 and 200 of e
 
 ### The training model
 
-You never see fitness as a number during a season. You see what a coach sees: morning pulse, legs, mood and test set times, all a little noisy. After the season you can open the real curves for each swimmer.
+You never see fitness as a number during a season. You see what a coach sees: morning pulse, legs, mood and test set times, all a little noisy. Each swimmer's page says what kind of swimmer they are and where their fatigue came from. After the season you see who peaked for conference, why the others did not, and the real curves.
 
 - **Specificity (SAID):** you adapt to the pace you train, by race distance.
 - **Fitness and fatigue:** both rise with training. About a third of fatigue clears each week, while fitness lasts for weeks. Form is the difference, which is why a taper of two to four weeks works.

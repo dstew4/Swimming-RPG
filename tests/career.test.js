@@ -67,3 +67,16 @@ test('race perks never make you slower', () => {
   for (const p of ['kick', 'closer', 'engine']) assert.ok(run({ perks: [p] }) < base, p);
   const dying = p => S.simulate({ event: 'free200', stats: stats(6), perks: p }, 0, 3).finish; assert.ok(dying(['wind']) < dying([]));
 });
+
+test('the sources of fatigue always add up to the fatigue', () => {
+  const c = make(); for (let w = 1; w < 26; w++) { C.trainWeek(c, plan('threshold', w % 3 ? 'heavy' : 'easy', 'heavy'), 1); C.tire(c, 9, 'race'); C.apply(c, { fatigue: w % 2 ? 8 : -9 }); C.settle(c, w, ''); assert.ok(Math.abs(Object.values(c.load).reduce((a, b) => a + b, 0) - c.fatigue) < 1e-6); }
+  delete c.load; C.tire(c, 5, 'race'); assert.ok(Math.abs(Object.values(c.load).reduce((a, b) => a + b, 0) - c.fatigue) < 1e-6);
+});
+test('the verdict names the right reason', () => {
+  const go = f => { const c = make(); for (let w = 1; w <= 25; w++) { const p = f(w); C.trainWeek(c, p, 1); C.settle(c, w, C.WORK[p.work].name + ', ' + p.volume); } return C.verdict(c, 25); };
+  const work = ['pace', 'threshold', 'sprint'], build = w => plan(work[w % 3], w % 4 ? 'normal' : 'heavy');
+  assert.equal(go(w => (w > 22 ? plan('pace', 'taper', 'off') : build(w))).word, 'Peaked');
+  const tired = go(w => (w > 20 ? plan('pace', 'heavy') : build(w))); assert.equal(tired.word, 'Too tired'); assert.match(tired.why, /No light weeks.*Heavy yardage in weeks 20, 21/);
+  const ill = make(); for (let w = 1; w <= 25; w++) { if (w > 23) C.rest(ill); else C.trainWeek(ill, build(w), 1); C.settle(ill, w, w > 23 ? 'Sick' : 'Race pace, normal'); } assert.match(C.verdict(ill, 25).why, /[Ss]ick in weeks 24 and 25/);
+  const rested = go(w => (w > 12 ? plan('pace', 'taper', 'off') : build(w))); assert.equal(rested.word, 'Lost fitness'); assert.match(rested.why, /too long/);
+});

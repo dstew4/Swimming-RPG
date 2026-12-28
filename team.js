@@ -143,6 +143,12 @@ function fill(count, f, ids, per, solo) {
 }
 /* What the assistant expects from the stopwatch, the specialty and the group. */
 function project(c, ev) { const w = { sprint: .8, mid: .45, dist: .12 }[C.zoneOf(ev.dist)]; const r = w * c.stats.speed + (1 - w) * c.stats.endurance + (c.specialty === ev.stroke ? 1 : 0) + (c.pace[C.zoneOf(ev.dist)] - 40) * .02; return 1.2 - .011 * r - .003 * (c.stats.technique + c.stats.walls) / 2; }
+/* The assistant's opinion of where someone belongs. The 1000 is only swum in duals. */
+/* Measured against teammates, or whichever distance the whole team trained for would top every list. */
+function bestEvents(t, c, n) {
+  const edge = ev => project(c, ev) - t.roster.reduce((a, x) => a + project(x, ev), 0) / t.roster.length;
+  return S.EVENTS.filter(e => e.id !== 'free1000').map(e => [edge(e), e]).sort((a, b) => a[0] - b[0]).slice(0, n).map(x => x[1]);
+}
 function lineup(t, kind) {
   const k = KINDS[kind], solo = k.events.filter(id => !S.evById(id).relay), out = fill(t.roster.length, (i, ev) => { const c = t.roster[i]; if (c.bed || (kind === 'nats' && !c.cuts[ev.id])) return null; return project(c, ev); }, solo, kind === 'nats' ? SIZE : k.per, MAX_SOLO);
   const legs = Array(t.roster.length).fill(0);
@@ -178,7 +184,7 @@ const meetDone = m => m.at >= KINDS[m.kind].events.length;
 /* A sensible plan for anyone you are not coaching yourself. */
 const usual = ev => { const d = ev.relay ? ev.dist / 4 : ev.dist; return { pace: d === 50 ? 'all' : d === 100 ? 'late' : 'steady', focus: 'stroke', talk: 'quiet' }; };
 const swim = (t, i, ev) => new S.Race(Object.assign(C.raceOptions(t.roster[i], ev), { event: ev, plan: usual(ev) })).run().finish * ev.mult;
-function tire(t, i, m) { t.roster[i].fatigue = Math.min(100, t.roster[i].fatigue + KINDS[m.kind].tired); }
+function tire(t, i, m) { C.tire(t.roster[i], KINDS[m.kind].tired, 'race'); }
 const theirTime = (r, ev, k) => ev.par * (rivalFactor(r, ev) + k.slow + rand(-.007, .007));
 /* Gets the next event ready: entries, prelims at a championship, and who is in which final. Kept in the save. */
 function prepare(t) {
@@ -273,7 +279,7 @@ function endSeason(t) {
   const leaving = t.roster.filter(c => c.year >= YEARS), conf = t.results.find(r => r.kind === 'conf'), nats = t.results.find(r => r.kind === 'nats');
   t.history.push({ season: t.season, duals: t.duals.slice(), conf: conf.place, nats: nats && nats.us ? nats.place : null, natPts: nats ? nats.us : 0 });
   t.alumni.push(...leaving.map(c => ({ name: c.name, medals: c.medals, season: t.season })));
-  t.roster = t.roster.filter(c => c.year < YEARS); t.roster.forEach(C.summer); t.left = leaving.map(c => c.name); t.open = SIZE - t.roster.length;
+  t.roster = t.roster.filter(c => c.year < YEARS); t.roster.forEach(c => C.summer(c, c.log.length > CONF ? CONF : 0)); t.left = leaving.map(c => c.name); t.open = SIZE - t.roster.length;
   t.prestige = clamp(t.prestige * .88, 0, 100); t.season++; t.week = 1; t.results = []; t.duals = [0, 0]; t.seen = []; t.stories = []; t.meet = null;
   const taken = names(t); for (const s of t.conf.concat(t.nat)) s.roster = s.roster.map((r, i) => (r.year >= YEARS ? rival(taken, i, s.base, 1) : Object.assign(r, { year: r.year + 1, f: r.f - .002 })));
   for (const s of t.conf.concat(t.nat)) { const mean = s.roster.reduce((a, r) => a + r.f, 0) / SIZE, want = s.base + SPREAD / 2; s.roster.forEach(r => { r.f += (want - mean) * .5; }); }
@@ -282,6 +288,6 @@ function endSeason(t) {
 function sign(t, k) { const c = t.recruits.splice(k, 1)[0]; t.roster.push(c); if (--t.open > 0) return c; t.recruits = null; t.phase = 'week'; return c; }
 
 const api = { SIZE, YEARS, WEEKS, INVITE, CONF, NATS, NOTES, KINDS, GROUPS, MAX_SOLO, MAX_RELAY, monday, phase, newTeam, upgrade, rivalName, meetAt, nextMeet, qualified, active, groupOf, planFor, suggest, runWeek, choose, lineup, blocked, soloCount, relayCount,
-  eventNow, meetDone, prepare, coachable, raceFor, finishEvent, table, endMeet, cutTime, endSeason, sign };
+  eventNow, meetDone, prepare, coachable, raceFor, finishEvent, table, endMeet, cutTime, endSeason, sign, bestEvents };
 if (node) module.exports = api; else root.Team = api;
 })(typeof self !== 'undefined' ? self : this);
