@@ -63,6 +63,14 @@ kbd{font:700 18px/1 var(--head);background:var(--ink);color:#fff;border-radius:3
 #tipbox{position:absolute;top:8px;background:#fff;box-shadow:0 2px 12px #062b3f55;border-radius:4px;padding:8px 10px;font-size:14px;line-height:1.35;pointer-events:none;white-space:nowrap}#tipbox span{display:block}#tipbox i{display:inline-block;width:12px;height:3px;margin-right:6px;vertical-align:middle}
 tr.riv td:nth-child(2)::after,#board .riv span::after{content:" rival";color:var(--red);font-size:.8em}#board .riv span::after{color:#ff9d8f}
 
+/* Team */
+.board{list-style:none;margin:0;padding:0;display:grid;gap:6px}.board b{font:700 21px/1.1 var(--head)}.board li>span:not(.tags){font-size:15px}.board .tags{display:inline-flex;vertical-align:middle}.board em{background:var(--pale)}
+.lane{display:grid;grid-template-columns:minmax(150px,1fr) auto 120px;gap:8px 18px;align-items:center;padding:12px 14px;border-radius:5px;background:var(--pale);margin-bottom:8px}.lane.eyes{background:#fff3bf}
+.lane .signs{grid-column:2;grid-row:1;margin:0!important}.lane .eye{grid-column:3;grid-row:1}.lane .opts{grid-column:1/-1;grid-template-columns:repeat(4,1fr)}.lane .opts p{margin:0;grid-column:1/-1}
+.lane .opts button{background:#fff}.lane .opts button[aria-pressed=true]{background:var(--blue)}.who span{display:block;font-size:14px}.nm{background:none;padding:0;min-height:32px;font:700 24px/1.1 var(--head);text-align:left;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.eye{background:#fff;min-height:44px;border-radius:4px;font:700 20px/1 var(--head)}.eye[aria-pressed=true]{background:var(--yellow)}
+.card[aria-pressed=true]{background:var(--yellow)}
+
 /* Race HUD */
 #hud{position:fixed;inset:0;pointer-events:none;color:#fff;font-family:var(--head)}
 #hud button{pointer-events:auto;touch-action:none}
@@ -88,6 +96,7 @@ tr.riv td:nth-child(2)::after,#board .riv span::after{content:" rival";color:var
   .cards{grid-template-columns:1fr;gap:6px}.card{padding:8px 12px 9px}.card strong{font-size:21px}.nt{font-size:14px}.signs{gap:6px 15px!important}.signs b{font-size:20px}.signs span{font-size:13px}.hub .signs{margin-bottom:10px}.hub .days{margin-bottom:10px}section:not(.hub)>.signs{margin-bottom:16px}
   .top h2{font-size:32px}.badge{flex-basis:136px;font-size:16px}#ui .row .btn{padding:14px 16px;font-size:22px}#ui>section>:last-child:not(.row){margin-bottom:20px}
   .tight .opts{grid-template-columns:repeat(3,1fr);gap:6px}.tight .opts button{min-height:44px;padding:6px 8px}.tight h3{margin:12px 0 6px}.tight p{margin-bottom:8px}
+  .lane{grid-template-columns:1fr 104px;padding:10px 12px;gap:6px 10px}.lane .eye{grid-column:2}.lane .signs{grid-column:1/-1;grid-row:auto}.lane .opts{grid-template-columns:1fr 1fr;gap:6px}.lane .opts button{min-height:44px;font-size:15px}.hub .top{display:block}#ui>section.hub>.row:last-child{gap:6px;flex-wrap:nowrap}#ui .hub>.row .btn{padding:14px 9px;font-size:19px;white-space:nowrap}
   #clockbox{left:10px;top:10px;min-width:0;padding:8px 12px}#clock{font-size:38px}#evname,#lapinfo{font-size:16px}
   #board{right:10px;top:10px;width:158px}#board li{font-size:16px;padding:2px 8px;gap:4px;grid-template-columns:14px 1fr auto}
   #tools{left:10px;top:108px}#tools button{padding:0 8px}#call{top:36%}h2{font-size:36px}}

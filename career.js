@@ -142,7 +142,7 @@ function gains(c, set) {
     if (k === 'endurance') m = (c.fiber === 'slow' ? 1.5 : c.fiber === 'combo' ? 1.2 : 1) * (has(c, 'mileage') ? 1.2 : 1);
     m /= 1 + 0.95 * c.recent[k];
     const have = c.stats[k] + c.pending[k], room = clamp((10 - have) / 6, 0, 1);
-    out[k] = Math.max(0, Math.min(10 - have, set.gain[k] * 0.84 * m * room * (1 - 0.5 * c.fatigue / 100)));
+    out[k] = Math.max(0, Math.min(10 - have, set.gain[k] * 0.84 * (c.care || 1) * (c.talent || 1) * m * room * (1 - 0.5 * c.fatigue / 100)));
   }
   return out;
 }
@@ -212,9 +212,9 @@ function addXp(c, n) {
 }
 const title = c => TITLES[Math.min(TITLES.length - 1, c.level - 1)];
 
-function practice(c, id) {
+function practice(c, id, xp) {
   const set = setById(id), e = preview(c, set);
-  stimulate(c, gainsOnly(e), set.gain, set.pace); apply(c, { fatigue: e.fatigue, conf: e.conf || 0 }); addXp(c, id === 'rest' ? 4 : 12);
+  stimulate(c, gainsOnly(e), set.gain, set.pace); apply(c, { fatigue: e.fatigue, conf: e.conf || 0 }); addXp(c, id === 'rest' ? 4 : xp || 12);
   c.today = { name: set.name, gains: gainsOnly(e), watch: watch(c, set.type) }; c.phase = 'dinner';
   return e;
 }
@@ -235,24 +235,30 @@ function mealEffect(c, id) {
   if (id === 'protein') for (const k in c.today.gains) e[k] = Math.min(c.today.gains[k] * 0.3 * m, 10 - c.stats[k] - c.pending[k]);
   return e;
 }
-function dinner(c, id) {
+/* Dinner and the night after it. Returns whether they wake up sick. */
+function eat(c, id) {
   const e = mealEffect(c, id); stimulate(c, gainsOnly(e)); apply(c, { fatigue: e.fatigue || 0 }); c.fuel = e.fuel || 0;
   c.mealRun = c.meal === id ? c.mealRun + 1 : 1; c.meal = id;
   const sick = c.fatigue > 68 && Math.random() < (c.fatigue - 62) / 45;
-  night(c); c.today = null; morning(c); c.phase = 'day'; c.story = null; deal(c);
+  night(c); c.today = null; morning(c);
+  return sick;
+}
+function dinner(c, id) {
+  const e = mealEffect(c, id), sick = eat(c, id); c.phase = 'day'; c.story = null; deal(c);
   if (sick && c.days > 0) { c.story = 'sick'; c.phase = 'story'; return e; }
   const late = c.days > 0 && c.days <= 2, pool = STORY.filter(s => !s.sick && !c.seen.includes(s.id) && !!s.late === late);
   const some = pool.length ? pool : STORY.filter(s => !s.sick && !c.seen.includes(s.id) && !s.late);
   if (c.days > 0 && some.length && Math.random() < 0.45) { const s = some[Math.floor(Math.random() * some.length)]; c.seen.push(s.id); c.story = s.id; c.phase = 'story'; }
   return e;
 }
-function choose(c, side) {
+/* inTeam: the team keeps the calendar, so a day in bed is handled there. */
+function choose(c, side, inTeam) {
   const s = STORY.find(x => x.id === c.story), o = s[side];
   let effect = o[1], text = o[2];
   if (Array.isArray(effect)) { const [p, win, wt, lose, lt] = effect; [effect, text] = Math.random() < p ? [win, wt] : [lose, lt]; }
   apply(c, effect); c.story = null; c.phase = 'day';
-  if (o[3]) { night(c); morning(c); deal(c); }
-  return { effect, text };
+  if (o[3] && !inTeam) { night(c); morning(c); deal(c); }
+  return { effect, text, bed: !!o[3] };
 }
 
 /* Everything a race needs to know about the swimmer. */
@@ -285,7 +291,7 @@ function nextSeason(c, won) {
   c.season++; c.days = DAYS; c.fatigue = 20; c.champs = null; c.seen = []; c.fuel = 0; c.meal = null; c.mealRun = 0; c.phase = 'day'; c.log = []; c.watch = {}; c.from = Object.assign({}, c.stats); record(c); morning(c); deal(c);
 }
 
-const api = { DAYS, STATS, SETS, REST, MEALS, PERKS, STORY, TITLES, setById, newCareer, upgrade, preview, practice, dualMeet, mealEffect, bored, dinner, choose,
+const api = { DAYS, STATS, SETS, REST, MEALS, PERKS, STORY, TITLES, setById, newCareer, upgrade, preview, practice, dualMeet, mealEffect, bored, dinner, eat, choose, deal, shuffle,
   raceOptions, afterRace, perkOffer, takePerk, nextSeason, xpNeeded, title, addXp,
   ZONES, zoneOf, curve, night, effort, target };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Career = api;

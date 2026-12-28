@@ -24,6 +24,11 @@ const EVENTS = [
   { id: 'im200',     stroke: 'Individual Medley', dist: 200,  par: 112.7, lengths: 4,  mult: 1, rate: 2 },
   { id: 'im400',     stroke: 'Individual Medley', dist: 400,  par: 242.5, lengths: 4,  mult: 2, rate: 2 },
 ];
+/* Four legs of 100. Par is the four individual pars less what three flying starts save. */
+const RELAYS = [
+  { id: 'relayfree',   relay: true, name: '4 x 100 Freestyle Relay', stroke: 'Freestyle', dist: 400, par: 184.1, lengths: 8, mult: 1, rate: 1.5, legs: ['free100', 'free100', 'free100', 'free100'] },
+  { id: 'relaymedley', relay: true, name: '4 x 100 Medley Relay',    stroke: 'Medley',    dist: 400, par: 202.9, lengths: 8, mult: 1, rate: 1.5, legs: ['back100', 'breast100', 'fly100', 'free100'] },
+];
 const STROKES = ['Freestyle', 'Butterfly', 'Backstroke', 'Breaststroke', 'Individual Medley'];
 const IM_ORDER = ['Butterfly', 'Backstroke', 'Breaststroke', 'Freestyle'];
 const IM_SPEED = [1.07, 0.98, 0.87, 1.10];
@@ -111,7 +116,7 @@ class Race {
     this.quality = 1; this.wallPress = null; this.dwell = 0;
     this.reaction = null; this.splits = []; this.dq = null; this.finish = null;
     this.events = [];
-    this.rivals = o.level ? makeRivals(this.ev, LEVELS[o.level], o.nemesis) : [];
+    this.rivals = o.level ? makeRivals(this.ev, LEVELS[o.level], o.nemesis, o.field, o.ease) : [];
     this.lift = 1; this.emptyAt = null;
     if (o.plan) this.brief(o.plan);
   }
@@ -146,6 +151,11 @@ class Race {
   run() { for (let i = 0; i < 120 * 400 && this.finish === null && !this.dq; i++) this.advance(1 / 120); return this; }
   has(perk) { return this.perks.includes(perk); }
   get lap() { return Math.min(this.ev.lengths - 1, Math.floor(this.d / 50)); }
+  /* The same view of a single race that Relay gives of its current leg. */
+  get legD() { return this.d; }
+  get legLengths() { return this.ev.lengths; }
+  get legLast() { return this.lastLap; }
+  get legIndex() { return 0; }
   get x() { return this.d - this.lap * 50; }
   get remaining() { return 50 - this.x; }
   get lastLap() { return this.lap === this.ev.lengths - 1; }
@@ -261,19 +271,65 @@ class Race {
     if (this.energy <= 0 && this.has('wind') && !this.windUsed) { this.windUsed = true; this.energy = 0.1; this.emit('wind'); }
   }
 
-  standings() {
-    const rows = this.rivals.map(r => ({ name: r.name, nemesis: r.nemesis, lane: r.lane, d: r.distance(this.t), time: r.time * this.ev.mult, done: this.t >= r.time }));
-    rows.push({ you: true, lane: 4, d: this.d, time: this.finish === null ? Infinity : this.finish * this.ev.mult, done: this.finish !== null, dq: this.dq });
-    return rows.sort((a, b) => (a.dq ? 1 : 0) - (b.dq ? 1 : 0) || b.done - a.done || (a.done ? a.time - b.time : b.d - a.d));
-  }
-  results() {
-    const rows = this.rivals.map(r => ({ name: r.name, nemesis: r.nemesis, lane: r.lane, time: r.time * this.ev.mult }));
-    rows.push({ you: true, lane: 4, time: this.dq ? Infinity : this.finish * this.ev.mult, dq: this.dq });
-    rows.sort((a, b) => a.time - b.time);
-    rows.forEach((r, i) => { r.place = r.dq ? null : i + 1; });
-    return rows;
-  }
+  standings() { return standings(this); }
+  results() { return results(this); }
 }
+function standings(race) {
+  const m = race.ev.mult, rows = race.rivals.map(r => ({ name: r.name, nemesis: r.nemesis, lane: r.lane, d: r.distance(race.t), time: r.time * m, done: race.t >= r.time }));
+  rows.push({ you: true, lane: 4, d: race.d, time: race.finish === null ? Infinity : race.finish * m, done: race.finish !== null, dq: race.dq });
+  return rows.sort((a, b) => (a.dq ? 1 : 0) - (b.dq ? 1 : 0) || b.done - a.done || (a.done ? a.time - b.time : b.d - a.d));
+}
+function results(race) {
+  const m = race.ev.mult, rows = race.rivals.map(r => ({ name: r.name, nemesis: r.nemesis, lane: r.lane, time: r.time * m }));
+  rows.push({ you: true, lane: 4, time: race.dq ? Infinity : race.finish * m, dq: race.dq });
+  rows.sort((a, b) => a.time - b.time);
+  rows.forEach((r, i) => { r.place = r.dq ? null : i + 1; });
+  return rows;
+}
+
+/* Four coached races end to end. Anything not defined here is read from the leg in the water. */
+class Relay {
+  constructor(o) {
+    this.ev = typeof o.event === 'string' ? RELAYS.find(e => e.id === o.event) : o.event;
+    this.legs = o.legs.map((leg, i) => new Race(Object.assign({}, leg, { event: this.ev.legs[i], level: null, plan: o.plan })));
+    this.rivals = o.level ? makeRivals(this.ev, LEVELS[o.level], o.nemesis, o.field, o.ease) : [];
+    this.plan = o.plan; this.total = this.ev.lengths * 50; this.offset = 0; this.legIndex = 0;
+    this.finish = null; this.dq = null; this.events = []; this.enter();
+  }
+  get leg() { return this.legs[this.legIndex]; }
+  /* Each leg sees the field from its own clock and its own start. */
+  enter() {
+    const at = this.offset, from = this.legIndex * 100;
+    this.leg.rivals = this.rivals.map(r => ({ lane: r.lane, distance: t => r.distance(at + t) - from }));
+    if (this.legIndex) this.leg.launch(rand(0.1, 0.3) - (this.leg.has('hands') ? 0.08 : 0));
+  }
+  get d() { return this.legIndex * 100 + this.leg.d; }
+  get t() { return this.offset + this.leg.t; }
+  set t(v) { this.leg.t = v - this.offset; }
+  get legD() { return this.leg.d; }
+  get legLengths() { return 2; }
+  get legLast() { return this.leg.lastLap; }
+  get lap() { return this.legIndex * 2 + this.leg.lap; }
+  get lastLap() { return this.lap === this.ev.lengths - 1; }
+  get clock() { return this.finish ?? this.t; }
+  get splits() { const out = []; let at = 0; for (const l of this.legs) { l.splits.forEach(s => out.push(at + s)); at += l.finish ?? 0; } return out; }
+  strokeAt(lap) { return this.legs[Math.floor(lap / 2)].ev.stroke; }
+  advance(dt) {
+    const leg = this.leg; leg.advance(dt);
+    const over = leg.finish !== null, last = this.legIndex === 3;
+    this.events.push(...leg.drain().filter(e => e.type !== 'finish' || last));
+    if (!over) return;
+    if (last) { this.finish = this.offset + leg.finish; return; }
+    this.offset += leg.finish; this.legIndex++; this.enter(); this.events.push({ type: 'exchange', leg: this.legIndex });
+  }
+  step(dt) { this.leg.step(dt); }
+  drain() { const e = this.events; this.events = []; return e; }
+  run() { for (let i = 0; i < 120 * 400 && this.finish === null; i++) this.advance(1 / 120); return this; }
+  standings() { return standings(this); }
+  results() { return results(this); }
+}
+for (const k of ['x', 'remaining', 'stroke', 'alternating', 'base', 'v', 'state', 'gear', 'energy', 'strokes', 'phase', 'dwell', 'reaction', 'talk', 'rushed', 'confidence'])
+  Object.defineProperty(Relay.prototype, k, { get() { return this.leg[k]; } });
 
 /* A rival is a finish time plus a pacing style, so results never depend on frame rate. */
 class Rival {
@@ -282,7 +338,7 @@ class Rival {
     this.reaction = rand(0.61, 0.76); this.under = rand(8.5, 13); this.offset = Math.random();
     const style = rand(-0.03, 0.05), n = ev.lengths, w = [];
     for (let i = 0; i < n; i++) {
-      let s = ev.stroke === 'Individual Medley' ? 1 / IM_SPEED[i] : 1;
+      let s = ev.stroke === 'Individual Medley' ? 1 / IM_SPEED[i] : ev.relay ? EVENTS.find(e => e.id === ev.legs[i >> 1]).par / 50 : 1;
       if (n > 1) s *= 1 + style * (i / (n - 1) - 0.5);
       if (i === 0 && n > 1) s *= 0.95;
       w.push(s);
@@ -301,13 +357,15 @@ class Rival {
     return (i + f + b * f * (1 - f) * (1 - f)) * 50;
   }
 }
-function makeRivals(ev, level, nemesis) {
+/* field names the swimmer in each lane, when it matters who they are. */
+const RELAY_DEPTH = 0.012;     // nobody has four stars
+function makeRivals(ev, level, nemesis, field, ease) {
   const names = RIVALS.filter(n => n !== nemesis).sort(() => Math.random() - 0.5);
   if (nemesis) names.unshift(nemesis);
   /* Fastest seeds swim beside you, as in a real final. */
   return [5, 3, 6, 2, 7, 1, 8].map((lane, i) => {
-    const f = level.fast + (level.slow - level.fast) * i / 6 + rand(-0.006, 0.006);
-    const r = new Rival(ev, ev.par * f, lane, names[i]); r.nemesis = !!nemesis && i === 0; return r;
+    const f = level.fast + (level.slow - level.fast) * i / 6 + rand(-0.006, 0.006) + (ev.relay ? RELAY_DEPTH : 0) + (ease || 0);
+    const r = new Rival(ev, ev.par * f, lane, field ? field[lane] : names[i]); r.nemesis = !!nemesis && i === 0; return r;
   });
 }
 
@@ -352,7 +410,7 @@ function formatTime(s) {
   return m ? m + ':' + sec.padStart(5, '0') : sec;
 }
 
-const api = { PACES, FOCUS, TALKS, DEFAULT_PLAN, talkEffect, EVENTS, STROKES, GEARS, LEVELS, TIERS, RIVALS, WALL_IDEAL, AIR, LIMIT, MAX_STATS,
+const api = { PACES, FOCUS, TALKS, DEFAULT_PLAN, talkEffect, Relay, RELAYS, EVENTS, STROKES, GEARS, LEVELS, TIERS, RIVALS, WALL_IDEAL, AIR, LIMIT, MAX_STATS,
   Race, Rival, simulate, autopilot, calibration, formatTime, clamp, rand };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sim = api;
 })(typeof self !== 'undefined' ? self : this);
