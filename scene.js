@@ -1,8 +1,8 @@
-/* The pool, the crowd, the water and the swimmers. Reads race state; never changes it. */
+/* The pool, the crowd, the water, and where everyone is in it. The bodies themselves are in swimmer.js. Reads race state; never changes it. */
 (function (root) {
 'use strict';
 const T = THREE, PI = Math.PI, clamp = Sim.clamp;
-const bump = (p, a, b) => (p <= a || p >= b ? 0 : Math.sin(PI * (p - a) / (b - a)));
+const { bump, ease } = Body;
 const mix = (a, b, k) => a + (b - a) * k;
 const L = Sim.LEN, H = L / 2;
 const laneZ = lane => (lane - 4.5) * 2.5;
@@ -15,120 +15,6 @@ float caustic(vec2 p,float t){float c=0.;
  for(int i=0;i<3;i++){p+=vec2(noise(p*1.1+t*.35),noise(p*1.1-t*.3+7.))*1.1;
  c+=pow(1.-abs(noise(p*1.5+float(i)*3.1+t*.2)*2.-1.),7.);}return c/3.;}`;
 
-/* ---------- Swimmer ---------- */
-const GEO = {};
-function geo(key, make) { return GEO[key] || (GEO[key] = make()); }
-class Swimmer {
-  constructor(look) {
-    this.root = new T.Group();
-    this.body = new T.Group(); this.root.add(this.body);
-    this.skin = new T.MeshStandardMaterial({ color: look.skin, roughness: .45 });
-    this.cap = new T.MeshStandardMaterial({ color: look.cap, roughness: .3 });
-    this.suit = new T.MeshStandardMaterial({ color: look.suit, roughness: .6 });
-    const dark = new T.MeshStandardMaterial({ color: 0x0b1a22, roughness: .1, metalness: .4 });
-    const add = (parent, g, m, x, y, z, sx, sy, sz) => {
-      const o = new T.Mesh(g, m); o.position.set(x || 0, y || 0, z || 0);
-      if (sx) o.scale.set(sx, sy, sz); parent.add(o); return o;
-    };
-    const limb = (len, r0, r1) => geo('l' + len + r0, () => {
-      const g = new T.CylinderGeometry(r0, r1, len, 10, 1); g.rotateZ(PI / 2); g.translate(len / 2, 0, 0); return g;
-    });
-    const ball = geo('ball', () => new T.SphereGeometry(1, 16, 12));
-    // Torso: shoulders at +x, hips at the origin side.
-    add(this.body, ball, this.skin, .2, 0, 0, .34, .15, .25);
-    add(this.body, ball, this.skin, .0, 0, 0, .36, .125, .18);
-    add(this.body, ball, this.suit, -.26, 0, 0, .2, .13, .18);
-    this.head = new T.Group(); this.head.position.set(.52, .02, 0); this.body.add(this.head);
-    add(this.head, ball, this.skin, .06, 0, 0, .14, .115, .1);
-    add(this.head, ball, this.cap, .075, .025, 0, .142, .118, .108);
-    add(this.head, ball, dark, .11, -.075, .045, .035, .03, .035);
-    add(this.head, ball, dark, .11, -.075, -.045, .035, .03, .035);
-    this.arms = []; this.legs = [];
-    for (const s of [-1, 1]) {
-      const sh = new T.Group(); sh.position.set(.34, 0, s * .2); sh.rotation.order = 'ZYX'; this.body.add(sh);
-      add(sh, ball, this.skin, 0, 0, 0, .085, .08, .08);
-      add(sh, limb(.32, .05, .064), this.skin);
-      const el = new T.Group(); el.position.x = .32; sh.add(el);
-      add(el, ball, this.skin, 0, 0, 0, .05, .05, .05);
-      add(el, limb(.28, .036, .048), this.skin);
-      add(el, ball, this.skin, .36, 0, 0, .1, .022, .05);
-      this.arms.push({ sh, el, s });
-      const hip = new T.Group(); hip.position.set(-.34, 0, s * .09); hip.rotation.order = 'ZYX'; this.body.add(hip);
-      const thigh = new T.Group(); thigh.rotation.y = PI; hip.add(thigh);
-      add(thigh, limb(.24, .083, .1), this.suit); add(thigh, limb(.46, .058, .09), this.skin);
-      const kn = new T.Group(); kn.position.x = -.45; hip.add(kn);
-      const shin = new T.Group(); shin.rotation.y = PI; kn.add(shin);
-      add(shin, ball, this.skin, 0, 0, 0, .062, .062, .062);
-      add(shin, limb(.42, .036, .06), this.skin);
-      const ft = new T.Group(); ft.position.x = -.43; kn.add(ft);
-      add(ft, ball, this.skin, -.1, -.01, 0, .13, .03, .05);
-      this.legs.push({ hip, kn, ft, s });
-    }
-    this.body.scale.setScalar(1.18);
-    this.breath = 0;
-  }
-  recolor(l) { this.skin.color.set(l.skin); this.cap.color.set(l.cap); this.suit.color.set(l.suit); }
-  arm(i, th, ab, el, ely) { const a = this.arms[i]; a.sh.rotation.set(0, -a.s * ab, th); a.el.rotation.set(0, (ely || 0) * a.s, el); }
-  leg(i, hip, knee, ab, foot) { const l = this.legs[i]; l.hip.rotation.set(0, l.s * (ab || 0), hip); l.kn.rotation.z = knee; l.ft.rotation.z = foot || 0; }
-  pose(roll, pitch, y) { this.body.rotation.set(roll, 0, pitch); this.body.position.y = y; this.head.rotation.set(0, 0, 0); }
-
-  stand(crouch) {                         // on the block, folded over to grip the edge
-    const p = mix(.95, -.75, crouch);
-    this.pose(0, p, mix(1.02, .84, crouch));
-    for (let i = 0; i < 2; i++) {
-      const front = i ? .22 : -.22;
-      this.leg(i, mix(PI / 2 - p, 2.0 - p + front, crouch), mix(0, -1.0 - front, crouch), 0, -1.5);
-      this.arm(i, mix(-PI + .2, -PI / 2 - p - .1, crouch), .05, .05);
-    }
-    this.head.rotation.z = mix(-.9, -.4, crouch);
-  }
-  wallHold() {                            // backstroke start
-    this.pose(PI, -.9, .1);
-    for (let i = 0; i < 2; i++) { this.leg(i, -1.9, 2.0, .1); this.arm(i, .3, .1, .3); }
-  }
-  streamline(t, amp, roll) {
-    const k = Math.sin(t * 15);
-    this.pose(roll || 0, k * .07 * amp, 0);
-    for (let i = 0; i < 2; i++) { this.arm(i, .06 + k * -.05 * amp, -.24, 0); this.leg(i, (k * .34 + .05) * amp, (-.3 - Math.sin(t * 15 - 1) * .4) * amp, -.05); }
-  }
-  tuck(k, roll) {                         // k 0..1 through the somersault
-    this.pose(roll || 0, -k * PI, -.25 * Math.sin(k * PI));
-    const b = Math.sin(k * PI);
-    for (let i = 0; i < 2; i++) { this.leg(i, 2.1 * b, -2.1 * b); this.arm(i, -PI + PI * k, .1, -.6 * b); }
-  }
-  stroke(name, cyc, t, breathe) {
-    const w = 2 * PI * cyc, fr = x => x - Math.floor(x);
-    if (name === 'Freestyle' || name === 'Backstroke') {
-      const back = name === 'Backstroke', sway = Math.sin(w);
-      this.pose(back ? PI + sway * .38 : -sway * .5, .03, -.02);
-      for (let i = 0; i < 2; i++) {
-        const p = fr(cyc + i * .5);
-        if (back) this.arm(i, 2 * PI * p, .12 + .1 * bump(p, 0, .5), .9 * bump(p, .08, .45));
-        else this.arm(i, -2 * PI * p, .04 + .3 * bump(p, .5, 1), -1.0 * bump(p, .04, .46) - 1.5 * bump(p, .54, .98));
-        const k = Math.sin(w * 3 + i * PI);
-        this.leg(i, k * .24 + .04, (back ? 1 : -1) * (.12 + .22 * Math.max(0, Math.cos(w * 3 + i * PI))), 0);
-      }
-      if (!back) this.head.rotation.x = breathe ? 1.0 * bump(fr(cyc), .45, .95) : 0;
-    } else if (name === 'Butterfly') {
-      const p = fr(cyc), k = Math.sin(w * 2 + .6);
-      this.pose(0, .2 * Math.sin(w - 1.6) + .04, .1 * bump(p, .4, .95) - .05);
-      for (let i = 0; i < 2; i++) {
-        this.arm(i, -2 * PI * p, .1 + .85 * bump(p, .5, 1), -.9 * bump(p, .05, .45) - .25 * bump(p, .55, .95));
-        this.leg(i, k * .28 + .02, -.25 - .4 * Math.max(0, Math.cos(w * 2 + .6)), .02);
-      }
-      this.head.rotation.z = .5 * bump(p, .35, .75);
-    } else {
-      const p = fr(cyc), up = bump(p, .12, .6), out = bump(p, 0, .5), kick = bump(p, .4, .88);
-      this.pose(0, .42 * up, .12 * up - .06);
-      for (let i = 0; i < 2; i++) {
-        this.arm(i, -.65 * out - .2 * up, .95 * out, -.5 * bump(p, .15, .55), 1.7 * bump(p, .18, .6));
-        this.leg(i, .75 * kick - .15 * up, -1.7 * bump(p, .38, .74), .45 * kick, -.9 * kick);
-      }
-      this.head.rotation.z = -.2 * up;
-    }
-  }
-}
-
 /* ---------- World ---------- */
 class World {
   constructor(canvas) {
@@ -140,17 +26,29 @@ class World {
     this.scene.fog = new T.Fog(this.air.clone(), 45, 130);
     this.camera = new T.PerspectiveCamera(50, 1, .05, 220);
     this.camPos = new T.Vector3(H, 12, 30); this.camAt = new T.Vector3(H, 0, 0);
-    this.scene.add(new T.HemisphereLight(0xffffff, 0x4bb8d0, 2.1));
-    const sun = new T.DirectionalLight(0xfff4e0, 2.2); sun.position.set(12, 30, 16); this.scene.add(sun);
+    this.buildSky(); this.scene.add(new T.HemisphereLight(0xffffff, 0x4bb8d0, 1.25));
+    const sun = new T.DirectionalLight(0xfff4e0, 2.1); sun.position.set(12, 30, 16); this.scene.add(sun);
     this.time = { value: 0 }; this.hype = { value: .2 }; this.view = 'tv'; this.shake = 0;
     this.buildPool(); this.buildWater(); this.buildLanes(); this.buildArena(); this.buildSplash();
-    this.swimmers = [];
-    for (let lane = 1; lane <= 8; lane++) {
-      const s = new Swimmer({ skin: 0x8d5a3b, cap: 0xffffff, suit: 0x112233 });
-      s.lane = lane; s.root.position.z = laneZ(lane); s.root.visible = false; s.cyc = Math.random(); s.under = 0;
-      this.scene.add(s.root); this.swimmers.push(s);
-    }
+    // One lane, up to four bodies: a relay needs the one swimming, the one on the block and the ones who are done.
+    this.lanes = Array.from({ length: 8 }, () => []); this.swimmers = []; this.shades = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-PI / 2), new T.MeshBasicMaterial({ map: this.blob(), color: 0x02222e, transparent: true, depthWrite: false, opacity: .5 }), 32); this.shades.frustumCulled = false; this.shades.renderOrder = 1; this.scene.add(this.shades);
+    for (let lane = 1; lane <= 8; lane++) this.swimmers.push(this.actor(lane, 0));
     this.resize();
+  }
+  /* The body for one leg in one lane. Made the first time a relay needs it. */
+  actor(lane, leg) {
+    const team = this.lanes[lane - 1]; if (team[leg]) return team[leg];
+    const near = lane === 4 || (!leg && (lane === 3 || lane === 5)), s = new Body.Swimmer({ skin: 0x8d5a3b, cap: 0xffffff, suit: 0x112233 }, near ? 'full' : 'mid', this.time);
+    s.lane = lane; s.order = leg; s.root.visible = false; s.cyc = Math.random(); s.off = Math.random() * 9; this.scene.add(s.root); return team[leg] = s;
+  }
+  clear() { this.lanes.flat().forEach(s => { s.root.visible = false; s.cut(); s.beat = null; s.wet = false; s.out = 0; }); this.wakes.forEach(w => { w.w = 0; }); }
+  blob() { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); }
+  /* A room of bright panels, only ever seen reflected in wet skin, caps and goggles. */
+  buildSky() {
+    const room = new T.Scene(), m = (c, k) => new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(k), side: T.BackSide }), pm = new T.PMREMGenerator(this.renderer);
+    room.add(new T.Mesh(new T.BoxGeometry(40, 16, 30), [m(0x8fc3d4, .7), m(0x8fc3d4, .7), m(0xb8d8e2, .8), m(0x1487a6, .6), m(0x8fc3d4, .7), m(0x8fc3d4, .7)]));
+    for (let i = -2; i < 3; i++) { const p = new T.Mesh(new T.BoxGeometry(1.6, .2, 24), new T.MeshBasicMaterial({ color: new T.Color(9, 8.7, 8) })); p.position.set(i * 7, 7, 0); room.add(p); }
+    Body.env = pm.fromScene(room, .02).texture; pm.dispose();
   }
   buildPool() {
     const floor = new T.ShaderMaterial({
@@ -195,7 +93,7 @@ class World {
           float b=(k.x-p.x)*k.z,s=abs(p.y-k.y);
           if(b>-1.6&&b<9.){
             float bb=max(b,0.),wd=.30+.085*bb;
-            float body=exp(-bb*.30)*(1.-smoothstep(wd*.35,wd*1.25,s))*smoothstep(-1.3,-.4,b);
+            float body=exp(-bb*.30)*(1.-smoothstep(wd*.35,wd*1.25,s))*(.40*smoothstep(-1.1,-.5,b)+.60*smoothstep(.7,1.7,b));
             float bow=exp(-pow((s-(.18+max(b+1.,0.)*.33))*4.,2.))*exp(-max(b,0.)*.42)*smoothstep(-1.2,-.7,b);
             foam+=k.w*(body*1.15+bow*.55);rip+=k.w*exp(-bb*.2)*sin((s*7.-b*1.5)+t*7.)*(1.-smoothstep(.3,1.3,s))*.10;}}
         float n0=h(p)+rip,nx=h(p+vec2(.06,0.))+rip,nz=h(p+vec2(0.,.06))+rip;
@@ -255,6 +153,8 @@ class World {
       const z = laneZ(l);
       box(.55, .42, .5, steel, -.42, .5, z);
       const top = box(.72, .06, .6, std(0xf4f7f8), -.4, .76, z); top.rotation.z = -.1;
+      const wedge = box(.16, .1, .5, steel, -.70, .87, z); wedge.rotation.z = -.5;
+      for (const s of [-1, 1]) { const bar = new T.Mesh(new T.CylinderGeometry(.018, .018, .34, 8), steel); bar.position.set(.03, .56, z + s * .24); S.add(bar); } box(.05, .035, .5, steel, .03, .56, z);
       const num = new T.MeshBasicMaterial({ map: this.label(String(l), l === 4 ? '#ffce1f' : '#ffffff', '#0b2c3d', 128, 96, 90) });
       const back = new T.Mesh(new T.PlaneGeometry(.5, .38), num); back.position.set(-.71, .5, z); back.rotation.y = -PI / 2; S.add(back);
       const front = new T.Mesh(new T.PlaneGeometry(.46, .3), num); front.position.set(-.135, .5, z); front.rotation.y = PI / 2; S.add(front);
@@ -275,24 +175,31 @@ class World {
       for (let r = 0; r < 9; r++) {
         const off = base + r * 1.0, y = .9 + r * .62, len = x1 - x0, mid = (x0 + x1) / 2;
         if (along === 'x') box(len, y, 1, conc, mid, y / 2, dir * (off + .5)); else box(1, y, len, conc, dir > 0 ? off + .5 : L - off - .5, y / 2, mid);
-        for (let a = x0 + .4; a < x1 - .3; a += .72) if (Math.random() < .86) seats.push(along === 'x' ? [a, y, dir * (off + .5)] : [dir > 0 ? off + .5 : L - off - .5, y, a]);
+        for (let a = x0 + .4; a < x1 - .3; a += .72) if (Math.random() < .86) seats.push(along === 'x' ? [a, y, dir * (off + .5), dir * PI / 2] : [dir > 0 ? off + .5 : L - off - .5, y, a, PI]);
       }
     };
     stand('x', -10, L + 10, 17, -1); stand('x', -10, L + 10, 17, 1); stand('z', -15, 15, L + 12, 1);
-    const bg = new T.CapsuleGeometry(.2, .42, 3, 7); bg.translate(0, .4, 0);
-    const hg = new T.SphereGeometry(.145, 8, 6); hg.translate(0, .98, 0);
-    const bob = mat => { mat.onBeforeCompile = s => {
-      s.uniforms.t = this.time; s.uniforms.hype = this.hype;
-      s.vertexShader = 'uniform float t,hype;\n' + s.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nfloat ph=instanceMatrix[3].x*3.7+instanceMatrix[3].z*2.3;transformed.y+=max(0.,sin(t*(5.+sin(ph))+ph*3.))*.34*hype;');
-    }; return mat; };
-    const cb = new T.InstancedMesh(bg, bob(std(0xffffff)), seats.length), ch = new T.InstancedMesh(hg, bob(std(0xffffff)), seats.length);
-    const shirts = [0xe5262b, 0xffce1f, 0x1758c9, 0xffffff, 0xf47b20, 0x12a5b8, 0x22313c, 0xef5f8f], skins = [0xf0c8a4, 0xc98d62, 0x8d5a3b, 0x5b3622, 0xe3b087];
-    const o = new T.Object3D(), col = new T.Color();
-    seats.forEach((p, i) => { o.position.set(p[0], p[1], p[2]); o.scale.setScalar(.9 + Math.random() * .2); o.updateMatrix();
-      cb.setMatrixAt(i, o.matrix); ch.setMatrixAt(i, o.matrix);
-      cb.setColorAt(i, col.set(shirts[Math.random() * shirts.length | 0])); ch.setColorAt(i, col.set(skins[Math.random() * skins.length | 0])); });
-    S.add(cb, ch);
+    // Real figures, frozen in a few poses and dressed in the shader.
+    const poses = [s => s.stand(0, 0), s => s.stand(0, .3, true), s => { s.stand(0, 0); for (let i = 0; i < 2; i++) s.arm(i, .02 + .1 * i, .62, .22, 0, -.2, 1, 1, 0, 0); }, s => { s.stand(0, 0); for (let i = 0; i < 2; i++) s.arm(i, .34, -.20, .06, -.2, -.7, .8, 0, 0, -1); }];
+    const shirts = [0xe5262b, 0xffce1f, 0x1758c9, 0xffffff, 0xf47b20, 0x12a5b8, 0x22313c, 0xef5f8f], skins = [0xf0c8a4, 0xc98d62, 0x8d5a3b, 0x5b3622, 0xe3b087], legs = [0x22313c, 0x31507a, 0x4a4a52, 0xb9a27c], hair = [0x15100d, 0x15100d, 0x3a2416, 0x8a6236, 0x9a9a9a];
+    const people = (kind, spots, jump, wear) => poses.forEach((pose, k) => {
+      const mine = spots.filter((_, i) => (wear ? k === (i % 2 ? 0 : 3) : i % 4 === k)); if (!mine.length) return;
+      const g = Body.statue(kind, pose).clone(), n = mine.length, at = name => { const a = new T.InstancedBufferAttribute(new Float32Array(n * 3), 3); g.setAttribute(name, a); return a; }, A = at('iSkin'), P = at('iLegs'), R = at('iHair'), c = new T.Color(), pick = l => c.set(l[Math.random() * l.length | 0]);
+      const mat = std(0xffffff, .85); mat.onBeforeCompile = s => {
+        s.uniforms.t = this.time; s.uniforms.hype = this.hype;
+        s.vertexShader = 'uniform float t,hype;attribute vec3 rest,iSkin,iLegs,iHair;varying vec3 vR,vS,vL,vH,vT;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          float ph=instanceMatrix[3].x*3.7+instanceMatrix[3].z*2.3;transformed.y+=max(0.,sin(t*(5.+sin(ph))+ph*3.))*.30*hype*${jump ? '1.' : '0.'};transformed.x+=sin(t*1.3+ph)*.02*transformed.y;
+          vR=rest;vS=iSkin;vL=iLegs;vH=iHair;vT=instanceColor;`);
+        s.fragmentShader = 'varying vec3 vR,vS,vL,vH,vT;\n' + s.fragmentShader.replace('#include <color_fragment>', `float az=abs(vR.z);bool arm=az>.30&&vR.x<.62;
+          diffuseColor.rgb=vR.x>.905-(vR.y+.19)*.75?vH:vR.x>.655-max(0.,-vR.y-.05)*.3?vS:arm&&az>.37?vS:vR.x>-.03||arm?vT:vR.x>-1.?vL:vec3(.85);`);
+      };
+      const m = new T.InstancedMesh(g, mat, n), o = new T.Object3D(); m.frustumCulled = false;
+      mine.forEach((p, i) => { o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3] + (Math.random() - .5) * .5; o.scale.setScalar(.88 + Math.random() * .14); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, wear ? c.set(wear) : pick(shirts)); pick(skins).toArray(A.array, i * 3); (wear ? c.set(0x1b2530) : pick(legs)).toArray(P.array, i * 3); pick(hair).toArray(R.array, i * 3); });
+      S.add(m);
+    });
+    people('low', seats, true);
+    // Two timers a lane, in white.
+    const timers = []; for (const l of [1, 2, 3, 4, 7, 8]) timers.push([-1.0, .3, laneZ(l) - .85, 0], [-1.6, .3, laneZ(l) - 1.05, 0]); people('mid', timers, false, 0xf6f8fa);
     // Barrier banners
     const ban = new T.MeshBasicMaterial({ map: this.label('SWIMMING RPG', '#0b4f8a', '#ffffff', 1024, 96, 74) });
     for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(10, .95), ban); m.position.set(i * 10 - 2.5, .8, s * 16.9); if (s > 0) m.rotation.y = PI; S.add(m); }
@@ -340,67 +247,98 @@ class World {
   }
   line(show, d) { this.pace.visible = show && d > .5; if (show) this.pace.position.x = d % (2 * L) > L ? 2 * L - d % (2 * L) : d % (2 * L); }
 
-  /* s: {d, lengths, stroke, phase, under, state, crouch, turnK, v} */
+  /* One swimmer, one frame.
+     s: { d yards into this leg, lengths, stroke, prev the stroke of the length before, state 'set' | 'go' | 'done', under, underTo,
+          leave seconds until their feet leave the block, crouch 0..1, relay not the first leg, hold 0..1 through a wall stop or null,
+          me, tired 0..1, since seconds since they touched, cheer, more another leg follows } */
   placeSwimmer(sw, s, dt) {
-    const lap = Math.min(s.lengths - 1, Math.floor(s.d / L)), x = s.d - lap * L, dir = lap % 2 ? -1 : 1, t = this.time.value;
-    const wx = dir > 0 ? x : L - x, z = laneZ(sw.lane), back = s.stroke === 'Backstroke', wake = this.wakes[sw.lane - 1];
-    sw.root.visible = true; sw.root.rotation.y = dir > 0 ? 0 : PI;
-    let y = 0, px = wx + dir * mix(.8, -1.1, x / L), foam = 0;
+    const lap = Math.min(s.lengths - 1, Math.floor(s.d / L)), x = s.d - lap * L, dir = lap % 2 ? -1 : 1, t = this.time.value + sw.off, rem = L - x;
+    const z = laneZ(sw.lane), back = s.stroke === 'Backstroke', wake = this.wakes[sw.lane - 1], R = sw.root, near = sw.lane === 4;
+    const wall = () => { R.position.set(dir > 0 ? L : 0, 0, z); R.rotation.y = dir > 0 ? 0 : PI; };          // stand the frame at the wall ahead
+    const hips = (h, y) => { R.position.set(dir > 0 ? h : L - h, y, z); R.rotation.y = dir > 0 ? 0 : PI; };
+    R.visible = true; sw.tired = s.tired || 0; sw.u.uFlush.value = sw.tired; sw.dir = dir; let foam = 0;
     if (s.state === 'set') {
-      if (back) { sw.wallHold(); px = .72; y = -.15; } else { sw.stand(s.crouch); px = -.42; y = .8; }
-      sw.air = true; sw.wasUp = false;
-    } else if (s.state === 'done') {
-      sw.pose(0, 1.15, -.42); for (let i = 0; i < 2; i++) { const cheer = s.cheer && i ? 1.5 + .25 * Math.sin(t * 9) : -.6; sw.arm(i, cheer - .6, .5, .2); sw.leg(i, .3 + .15 * Math.sin(t * 4 + i * PI), -.4); }
-      px = wx - dir * .55; sw.root.rotation.y = dir > 0 ? 0 : PI;
-    } else if (lap === 0 && x < Sim.AIR) {
-      const k = x / Sim.AIR, h = back ? .42 : 1.15;
-      sw.streamline(0, 0, back ? PI : 0);
-      const e = Math.min(1, k * 2.6);
-      if (!back) for (let i = 0; i < 2; i++) { sw.arm(i, mix(-1.4, .05, e), -.24 * e, 0); sw.leg(i, mix(1.5, 0, e), mix(-1, 0, e)); }
-      sw.body.rotation.z = back ? mix(-.75, .5, k) : mix(.25, -.68, k);
-      if (back) sw.body.rotation.z = mix(.45, -.4, k);
-      y = mix(back ? 0 : 1.05, -.05, k * k) + h * .42 * Math.sin(PI * Math.min(1, k * 1.15)); px = mix(back ? .6 : 0, Sim.AIR + .7, k);
-      sw.air = true;
-    } else {
-      if (sw.air) { sw.air = false; this.splash(wx + .4, z, sw.lane === 4 ? 90 : 45, 3.1, dir); }
-      if (s.turnK > 0) {
-        const flip = s.stroke === 'Freestyle' || back;
-        if (flip) sw.tuck(s.turnK, back ? PI * (1 - s.turnK) : 0); else { sw.tuck(s.turnK * .5, 0); sw.body.rotation.y = s.turnK * PI; sw.body.rotation.z = .5 * Math.sin(s.turnK * PI); }
-        px = wx - dir * .75; if (s.after) { sw.root.rotation.y = dir > 0 ? PI : 0; px = wx + dir * .75; }
-        y = -.15; foam = .8;
-        if (Math.random() < dt * 40) this.splash(px, z, 5, 2.2);
-      } else if (s.under) {
-        const start = lap ? 0 : Sim.AIR, depth = back || lap ? .75 : .95;
-        y = -depth * Math.min(1, (x - start) / 2 + .12) ; sw.streamline(t * (s.stroke === 'Breaststroke' ? .35 : 1), 1, back ? PI : 0); sw.up = 0;
-      } else {
-        sw.up = Math.min(1, (sw.up ?? 1) + dt * 3); y = -.03 - .6 * (1 - sw.up);
-        sw.stroke(s.stroke, s.cyc, t, Math.floor(s.cyc) % 2 === 0); foam = s.stroke === 'Breaststroke' ? .55 : .95;
-        const alt = s.stroke === 'Freestyle' || back, beat = Math.floor(s.cyc * (alt ? 2 : 1) + (s.stroke === 'Butterfly' ? .05 : 0));
-        if (beat !== sw.beat) { sw.beat = beat; this.splash(wx + dir * .75, z + (alt ? (beat % 2 ? .22 : -.22) : 0), s.stroke === 'Butterfly' ? 26 : 9, s.stroke === 'Butterfly' ? 2.1 : 1.4, dir); }
-        if (s.stroke !== 'Breaststroke' && Math.random() < dt * 32) this.splash(wx - dir * 1.25, z, 3, 1.7, -dir);
+      R.rotation.y = 0; const off = s.leave < .3 ? 1 - s.leave / .3 : -1;
+      if (back && !s.relay) { R.position.set(0, 0, z); if (off >= 0) { sw.move('drive', .1); sw.backDrive(off); } else { sw.move('set', .4); sw.backSet(s.crouch, t); } }
+      else {
+        R.position.set(-.04, .755, z);
+        if (off >= 0) { sw.move('drive', .1); sw.drive(off, s.relay); } else if (s.relay) { sw.move('ready', .5); sw.relayReady(clamp(1 - (s.leave - .3) / .95, 0, 1), t); } else { sw.move('set', .4); sw.stand(s.crouch, t); }
       }
+      sw.wet = false; if (!s.relay) wake.w = 0; return;
     }
-    sw.root.position.set(px, y, z);
-    wake.set(wx, z, dir, mix(wake.w, foam, Math.min(1, dt * 6)));
-    sw.dir = dir;
+    if (s.state === 'done') return this.placeDone(sw, s, t, z, wall);
+    const flip = s.stroke === 'Freestyle' || back, last = lap === s.lengths - 1, early = !s.me, stop = last || (!flip && !early) ? -1.36 : flip ? -.62 : -.45;
+    const at = h => h + mix(.62, stop, h / L);                                                              // hips, given how far the race says they are
+    if (lap === 0 && x < Sim.AIR) {                                                                         // in the air
+      const k = x / Sim.AIR; sw.move('fly', .12);
+      if (back) { sw.backDive(k); hips(mix(1.10, at(Sim.AIR), k), .30 + .62 * k - .98 * k * k); } else { sw.dive(k); hips(mix(.51, at(Sim.AIR), k), 1.555 + .42 * k - 1.62 * k * k); }
+      if (!sw.wet && k > (back ? .62 : .72)) { sw.wet = true; const e = mix(.51, at(Sim.AIR), k) + 1.25; this.splash(e, z, near ? 60 : 26, back ? 2.6 : 2.2, 1); }
+      if (k > .9 && sw.beat !== 'in') { sw.beat = 'in'; this.splash(at(Sim.AIR) + .3, z, near ? 80 : 30, 3.2, .4); this.ring(at(Sim.AIR), z); }
+      wake.set(at(x), z, dir, wake.w * .9); return;
+    }
+    if (s.hold !== null && !((s.prev || s.stroke) === 'Freestyle' || (s.prev || s.stroke) === 'Backstroke')) {      // both hands on the wall behind us
+      const k = clamp(s.hold, 0, 1); sw.move(k < .24 ? 'wall1' : k < .52 ? 'wall2' : 'wall3', .16); R.position.set(dir > 0 ? 0 : L, 0, z); R.rotation.y = dir > 0 ? PI : 0; sw.openTurn(k); foam = .7;
+    } else if (!last && flip && rem < 1.15) {                                                               // over they go
+      const k = 1 - rem / 1.15; sw.move('flip', .14); sw.flip(k, back); hips(at(x), -.14 - .12 * bump(k, 0, 1)); foam = 1; if (Math.random() < dt * 50) this.splash(R.position.x - dir * .4, z, near ? 7 : 3, 2.6);
+    } else if (!last && !flip && early && rem < .9) {
+      const k = 1 - rem / .9; sw.move(k < .24 ? 'wall1' : k < .52 ? 'wall2' : 'wall3', .16); wall(); sw.openTurn(k); foam = .7;
+    } else if (lap && x < .62) {                                                                            // feet on the wall, then not
+      const was = s.prev || s.stroke, open = was === 'Butterfly' || was === 'Breaststroke', from = open ? 1.9 : PI, k = x / .62; sw.move('push', .16);
+      sw.pushOff(k, back ? PI : mix(from, from * .55, k)); hips(at(x), mix(-.32, -.55, k)); foam = .5 * (1 - k);
+    } else if (s.under) {
+      const start = lap ? .62 : Sim.AIR, u = clamp((x - start) / Math.max(1, s.underTo - start), 0, 1), deep = lap ? .72 : 1.0, breast = s.stroke === 'Breaststroke';
+      const y = -mix(lap ? .55 : .06, deep, ease(0, lap ? .3 : .34, u)) + (deep - .22) * ease(.55, 1, u), tilt = lap ? mix(0, .2, ease(.5, .8, u)) : mix(-.62, 0, ease(0, .34, u)) + .2 * ease(.5, .8, u);
+      const from = lap && !back ? ((s.prev || s.stroke) === 'Butterfly' || (s.prev || s.stroke) === 'Breaststroke' ? 1.05 : 1.73) : 0; sw.move('under', .2);
+      if (breast) { sw.pullout(u, t * 9); sw.hipRoll = sw.chestRoll = sw.headRoll = from * (1 - ease(0, .25, u)); sw.hipPitch += tilt * .7; sw.chestPitch += tilt * .7; sw.headPitch += tilt * .7; }
+      else sw.streamline(ease(0, .15, u) * (1 - .35 * sw.tired), t * (13.5 - 3 * sw.tired), back ? PI : from * (1 - ease(0, .3, u)), tilt);
+      hips(at(x), y); sw.beat = null; if (y < -.4 && Math.random() < dt * (near ? 26 : 8)) this.bubble(R.position.x + dir * .8, y - .1, z);
+    } else if ((last || (!flip && !early)) && rem < .45) {                                                                         // stretching for it
+      sw.move('reach', .18); sw.reach(s.stroke, s.cyc, L - at(x)); hips(at(x), -.09); foam = .9;
+    } else {
+      sw.move('swim', .3); sw.stroke(s.stroke, s.cyc, s.stroke === 'Butterfly' ? Math.floor(s.cyc) % 2 === 0 : Math.floor(s.cyc + .5) % (sw.tired > .6 ? 1 : 2) === 0 && !(rem < 3 && last)); foam = (s.stroke === 'Breaststroke' ? .5 : .95) * (1 - .25 * sw.tired);
+      hips(at(x), (s.stroke === 'Breaststroke' ? -.10 : -.05) - .06 * sw.tired);
+      const alt = flip, c = s.cyc * (alt ? 2 : 1) + (s.stroke === 'Butterfly' ? .02 : 0), beat = Math.floor(c), px = R.position.x;
+      if (beat !== sw.beat && s.stroke !== 'Breaststroke') { sw.beat = beat; const fly = s.stroke === 'Butterfly', side = (beat % 2 ? 1 : -1) * dir * .2;       // the hand going in
+        if (fly) for (const q of [-.26, .26]) this.splash(px + dir * 1.3, z + q, near ? 12 : 5, 1.9, dir); else this.splash(px + dir * (back ? 1.2 : 1.3), z + side, near ? 7 : 3, 1.2 + .5 * sw.tired, dir); }
+      if (s.stroke !== 'Breaststroke' && Math.random() < dt * 34 * (1 - .6 * sw.tired)) this.splash(px - dir * 1.05, z, near ? 4 : 2, 1.9 - .7 * sw.tired, -dir);
+    }
+    wake.set(R.position.x + dir * .55, z, dir, mix(wake.w, foam, Math.min(1, dt * 6)));
   }
+  /* Touched. On the wall, or if a teammate still has to dive over them, out of the way and out of the water. */
+  placeDone(sw, s, t, z, wall) {
+    const q = s.since; wall(); if (!s.more || q < 1.7) { sw.move('done', .45); sw.finished(t, s.cheer ? 1 : 0); }
+    if (!s.more) { this.wakes[sw.lane - 1].w *= .96; return; }
+    const R = sw.root, side = z + .92 * ease(.5, 1.7, q); R.position.z = side; if (q < 1.7) return;
+    if (q < 3.7) { sw.move('climb', .35); sw.climb(ease(0, 1, (q - 1.7) / 1) + ease(0, 1, (q - 2.7) / 1), .3); return; }
+    // Off to the side of the blocks to fold in half, then turn round and watch.
+    const w = ease(3.7, 5.6, q), face = ease(6.4, 7.4, q); R.position.set(mix(-.55, -3 + sw.order, w), .3, side + .1); R.rotation.y = PI * (1 - face);
+    if (w < 1) { sw.move('walk', .5); sw.walk(q * 7.5); } else if (q < 9) { sw.move('spent', .5); sw.spent(t); } else { sw.move('watch', .9); sw.stand(0, t, true); }
+  }
+  /* Behind the block, waiting their turn. */
+  placeWaiting(sw, spot, up, excited) {
+    const z = laneZ(sw.lane), t = this.time.value + sw.off, R = sw.root; R.visible = true; R.rotation.y = 0; sw.tired = 0; sw.u.uFlush.value = 0;
+    if (up) { R.position.set(-.04, .755, z); sw.move('ready', .8); sw.relayReady(0, t); } else { const [x, dz] = [[-1.5, 0], [-2.2, .25], [-2.35, -.45]][spot - 1]; R.position.set(x, .3, z + dz); sw.move('wait', .5); sw.stand(0, t, excited); }
+  }
+  bubble(x, y, z) { const i = this.di = (this.di + 1) % this.maxDrops, j = i * 3; this.dp[j] = x + (Math.random() - .5) * .3; this.dp[j + 1] = y; this.dp[j + 2] = z + (Math.random() - .5) * .3; this.dv[j] = this.dv[j + 2] = 0; this.dv[j + 1] = .5 + Math.random() * .4; this.dl[i] = -1.2; }
+  ring(x, z) { for (let k = 0; k < 26; k++) { const a = k / 26 * 2 * PI, i = this.di = (this.di + 1) % this.maxDrops, j = i * 3; this.dp[j] = x + Math.cos(a) * .3; this.dp[j + 1] = .03; this.dp[j + 2] = z + Math.sin(a) * .25; this.dv[j] = Math.cos(a) * 1.5; this.dv[j + 1] = 2.2; this.dv[j + 2] = Math.sin(a) * 1.5; this.dl[i] = 1.2; } }
 
   /* Camera. focus: {x, dir, under, mode} */
   aim(f, dt) {
     const p = this._p || (this._p = new T.Vector3()), a = this._a || (this._a = new T.Vector3()), t = this.time.value;
-    const tall = innerHeight > innerWidth; let ease = 3.2;
+    const tall = innerHeight > innerWidth; let rate = 3.2;
     const z = laneZ(4);
-    if (f.mode === 'orbit') { p.set(H + Math.cos(t * .05 + 2.2) * 15, 6.5 + Math.sin(t * .11) * 1.5, 14 * Math.sin(t * .05 + 2.2) * .4 + 11); a.set(H + Math.cos(t * .05 + 2.2) * 6, 0, -4); ease = 1; }
-    else if (f.mode === 'intro') { p.set(4.6, 1.5, z + mix(6.5, 2.4, f.k)); a.set(-.6, .95, z + mix(3, -.2, f.k)); ease = 2; }
-    else if (f.mode === 'set') { p.set(-3.6, 2.5, z + 2.6); a.set(5, .1, z - .5); ease = 2.4; }
-    else if (f.mode === 'finish') { p.set(f.x - f.dir * 4.6, 2.0, z + 3.4); a.set(f.x, .2, z); ease = 2; }
-    else if (f.under && this.view === 'tv') { if (tall) { p.set(f.x + f.dir * 4.6, -1.5, z + 1.1); a.set(f.x + f.dir * .6, -2.0, z); } else { p.set(f.x + f.dir * 3.5, -1.25, z + 1.5); a.set(f.x + f.dir * .3, -.6, z); } ease = 9; }
+    if (f.mode === 'orbit') { p.set(H + Math.cos(t * .05 + 2.2) * 15, 6.5 + Math.sin(t * .11) * 1.5, 14 * Math.sin(t * .05 + 2.2) * .4 + 11); a.set(H + Math.cos(t * .05 + 2.2) * 6, 0, -4); rate = 1; }
+    else if (f.mode === 'intro') { p.set(4.6, 1.5, z + mix(6.5, 2.4, f.k)); a.set(-.6, .95, z + mix(3, -.2, f.k)); rate = 2; }
+    else if (f.mode === 'set') { p.set(-3.6, 2.5, z + 2.6); a.set(5, .1, z - .5); rate = 2.4; }
+    else if (f.mode === 'finish') { p.set(f.x - f.dir * 3.7, 1.25, z + 2.5); a.set(f.x - f.dir * .3, .15, z); rate = 2; }
+    else if (f.mode === 'exchange' && this.view === 'tv') { p.set(tall ? 4.8 : 4.6, 1.75, z + 1.3); a.set(0, tall ? .5 : .7, z - (tall ? 0 : .5)); rate = 2.2; }
+    else if (f.under && this.view === 'tv') { if (tall) { p.set(f.x + f.dir * 5.2, -1.35, z + 1.3); a.set(f.x + f.dir * .5, -1.35, z); } else { p.set(f.x + f.dir * 3.5, -1.25, z + 1.5); a.set(f.x + f.dir * .3, -.6, z); } rate = 9; }
     else if (this.view === 'top') { p.set(f.x + f.dir * 1.5, 14, z + 5); a.set(f.x + f.dir * 1.5, 0, z); }
     else if (this.view === 'chase') { p.set(f.x - f.dir * 5.2, 2.7, z + .9); a.set(f.x + f.dir * 5, 0, z); }
-    else { p.set(f.x - f.dir * (tall ? 2.4 : 1.6), tall ? 4.6 : 3.7, z + (tall ? 6.4 : 6)); a.set(f.x + f.dir * (tall ? 1.2 : 2.4), tall ? -1.2 : -.5, z - .8); }
+    else { p.set(f.x - f.dir * (tall ? 2 : 1.2), tall ? 3.5 : 2.6, z + (tall ? 5 : 4.6)); a.set(f.x + f.dir * (tall ? .8 : 1.6), tall ? -.9 : -.4, z - .7); }
     // Cut, don't fly, across the surface.
     if ((p.y < 0) !== (this.camPos.y < 0) || f.cut) { this.camPos.copy(p); this.camAt.copy(a); }
-    const k = 1 - Math.exp(-ease * dt); this.camPos.lerp(p, k); this.camAt.lerp(a, k);
+    const k = 1 - Math.exp(-rate * dt); this.camPos.lerp(p, k); this.camAt.lerp(a, k);
     this.shake = Math.max(0, this.shake - dt * 1.6);
     this.camera.position.copy(this.camPos); this.camera.position.y += Math.sin(t * 40) * .05 * this.shake;
     this.camera.lookAt(this.camAt);
@@ -413,7 +351,15 @@ class World {
   }
   render(dt) {
     this.time.value += dt;
-    for (let i = 0; i < this.maxDrops; i++) if (this.dl[i] > 0) {
+    const o = this._o || (this._o = new T.Object3D()); let n = 0;
+    for (const team of this.lanes) for (const sw of team) if (sw && sw.root.visible) {
+      sw.update(dt); const h = sw.hip, deck = h.x < -.08 || h.x > L + .08, y = deck ? .312 : -2.385, up = h.y - y;      // a soft shadow under everyone
+      if (h.x < -.03 && h.x > -.8 && h.y > 1.2) continue; o.position.set(h.x + (deck ? 0 : sw.dir * .1 || 0), y, h.z); o.scale.set(deck ? .8 : 2.7, 1, deck ? .8 : 1.1 + up * .1); o.updateMatrix(); this.shades.setMatrixAt(n++, o.matrix);
+    }
+    this.shades.count = n; this.shades.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < this.maxDrops; i++) if (this.dl[i] < 0) {               // a bubble, rising
+      const j = i * 3; this.dl[i] = Math.min(0, this.dl[i] + dt); this.dp[j + 1] += this.dv[j + 1] * dt; if (this.dp[j + 1] > -.05 || this.dl[i] === 0) { this.dl[i] = 0; this.dp[j + 1] = -50; }
+    } else if (this.dl[i] > 0) {
       const j = i * 3; this.dl[i] -= dt; this.dv[j + 1] -= 9.8 * dt;
       this.dp[j] += this.dv[j] * dt; this.dp[j + 1] += this.dv[j + 1] * dt; this.dp[j + 2] += this.dv[j + 2] * dt;
       if (this.dp[j + 1] < -.05 || this.dl[i] <= 0) { this.dl[i] = 0; this.dp[j + 1] = -50; }

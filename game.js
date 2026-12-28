@@ -51,11 +51,14 @@ let G = null, paused = false;
 function startRace(o) {                   // {event, level, stats, specialty, fatigue, plan, name, look, title, done}
   audio(); ui.innerHTML = ''; paused = false;
   const race = o.legs ? new S.Relay(o) : new S.Race(o);
-  G = { o, race, mode: 'intro', t: 0, wait: 0, cyc: 0, crouch: 0, turnTotal: 1, line: talkLine(race), lineFor: 99, split: '', hurt: 0, legs: 0, leg: 0, pace: new S.Rival(race.ev, race.ev.par, 0, ''), boardAt: 0 };
+  G = { o, race, mode: 'intro', t: 0, wait: 0, cyc: 0, crouch: 0, turnTotal: 1, line: talkLine(race), lineFor: 99, split: '', hurt: 0, touched: [], place: 9, pace: new S.Rival(race.ev, race.ev.par, 0, ''), boardAt: 0 };
+  world.clear(); G.legs3d = race.ev.relay ? 4 : 1;
   world.swimmers.forEach((sw, i) => {
-    const you = sw.lane === 4, r = race.rivals.find(r => r.lane === sw.lane); sw.air = true; sw.up = 1; sw.cyc = Math.random();
-    sw.rival = r; sw.root.visible = you || !!r;
-    sw.leg3d = 0; sw.recolor(you ? mine(o, 0) : r && r.mate ? { skin: LOOKS.skin[(i * 3) % 5], cap: save.team.cap, suit: 0x062b3f } : { skin: LOOKS.skin[(i * 7 + race.ev.dist) % 5], cap: CAPS[i % 7], suit: [0x0c2340, 0x8c1d2f, 0x1b1b1f][i % 3] });
+    const you = sw.lane === 4, r = race.rivals.find(r => r.lane === sw.lane); sw.rival = r; if (!you && !r) return;
+    for (let k = 0; k < G.legs3d; k++) {
+      const a = world.actor(sw.lane, k); a.cyc = Math.random();
+      a.recolor(Object.assign({ build: Math.random() }, you ? mine(o, k) : r.mate ? { skin: LOOKS.skin[(i * 3 + k * 2) % 5], cap: save.team.cap, suit: 0x062b3f } : { skin: LOOKS.skin[(i * 7 + race.ev.dist + k * 3) % 5], cap: CAPS[i % 7], suit: [0x0c2340, 0x8c1d2f, 0x1b1b1f][i % 3] }));
+    }
   });
   $('hud').hidden = false; $('evname').textContent = evName(race.ev); $('clock').textContent = '0.00';
   $('judge').className = ''; say(o.title); hud(); board(true);
@@ -78,11 +81,11 @@ function onEvent(e) {
   const r = G.race;
   if (e.type === 'stroke') { wash(.22, .16, 1500); G.hurt = e.q < .6 ? G.hurt + 1 : 0; if (G.hurt === 3) comment('Timing has gone'); }
   if (e.type === 'dive' && !r.legIndex) judge('Reaction ' + r.reaction.toFixed(2), r.reaction < .7 ? 1 : .85);
-  if (e.type === 'entry') { wash(.7, .5, 3000); world.shake = 1; }
+  if (e.type === 'entry') { wash(.7, .5, 3000); world.shake = .6; }
   if (e.type === 'breakout') { wash(.4, .3, 2400); world.splash(r.lap % 2 ? S.LEN - r.x : r.x, -1.25, 40, 2.4); }
   if (e.type === 'wall') judge((e.q === 1 ? 'Great ' : e.q > .8 ? 'Good ' : e.q > .5 ? 'Loose ' : 'Bad ') + (e.finish ? 'touch' : 'turn'), e.q);
   if (e.type === 'move') comment(e.gear === 3 ? 'There is the move' : 'Building now');
-  if (e.type === 'exchange') { G.leg = e.leg; const me = world.swimmers[3]; me.recolor(mine(G.o, e.leg)); me.air = true; me.up = 1; G.cyc = 0; G.hurt = 0;
+  if (e.type === 'exchange') { G.touched[e.leg - 1] = r.offset; world.splash(.35, -1.25, 30, 2.4); G.cyc = 0; G.hurt = 0;
     judge('Exchange ' + r.reaction.toFixed(2), r.reaction < .2 ? 1 : .85); comment(G.o.names[e.leg] + ' is in', 3); }
   if (e.type === 'lift') comment('They have seen lane 5');
   if (e.type === 'empty') comment('The tank is empty. Hang on', 4);
@@ -90,7 +93,7 @@ function onEvent(e) {
   if (e.type === 'turn') { G.turnTotal = Math.max(.01, r.dwell); wash(.5, .35, 1800); if (r.lap === r.ev.lengths - 1) { say('Last length'); G.callOff = 1.4; tone(1200, .5, .15, 'triangle'); } }
   if (e.type === 'finish') {
     const place = r.standings().findIndex(x => x.you) + 1; say(ord(place) + '  ' + S.formatTime(r.clock)); G.callOff = 0;
-    G.mode = 'finish'; G.t = 0; world.splash(r.lap % 2 ? .5 : S.LEN - .5, -1.25, 70, 3); wash(1.6, .4, 2600); world.hype.value = place <= 3 ? 1 : .5; tone(1000, .35, .2, 'square');
+    G.mode = 'finish'; G.t = 0; G.place = place; world.splash(r.lap % 2 ? .5 : S.LEN - .5, -1.25, 70, 3); wash(1.6, .4, 2600); world.hype.value = place <= 3 ? 1 : .5; tone(1000, .35, .2, 'square');
   }
   if (e.type === 'wind') { judge('Second wind', 1); tone(700, .4, .2, 'triangle'); }
   if (e.type === 'dq') { say('Disqualified'); G.mode = 'finish'; G.t = 0; tone(140, .8, .3, 'square'); }
@@ -108,31 +111,40 @@ function updateRace(dt) {
   }
   // Player
   const target = strokeCycle(r); G.cyc += Math.max(0, target - G.cyc) * (1 - Math.exp(-14 * dt)); if (target < G.cyc - .5) G.cyc = target;
-  const me = world.swimmers[3], air = r.state === 'air', turning = r.state === 'turn';
-  let turnK = 0; if (turning) turnK = 1 - .5 * S.clamp(r.dwell / G.turnTotal, 0, 1); else if (r.state === 'swim' && !r.legLast && r.remaining < 1.1) turnK = .5 * (1 - r.remaining / 1.1);
-  const before = r.state === 'set' || r.state === 'block';
-  world.placeSwimmer(me, { d: r.legD, lengths: r.legLengths, stroke: turning ? r.strokeAt(r.lap - 1) : r.stroke, cyc: G.cyc, crouch: G.crouch, turnK, after: turning, under: r.state === 'under',
-    state: before ? 'set' : r.state === 'done' ? 'done' : 'go', cheer: true }, dt);
-  // Rivals
-  const time = G.mode === 'race' || G.mode === 'finish' ? r.t : 0;
+  const time = G.mode === 'race' || G.mode === 'finish' ? r.t : 0, before = r.state === 'set' || r.state === 'block', relay = !!r.ev.relay;
+  swim3d(4, r.legIndex || 0, k => r.t - (G.touched[k] ?? r.finish), r.state === 'swim' && r.legLast ? r.remaining / Math.max(1, r.v) + .2 : Infinity, r.legLast, {
+    d: r.legD, lengths: r.legLengths, stroke: r.stroke, prev: r.lap ? r.strokeAt(r.lap - 1) : null, cyc: G.cyc, crouch: G.crouch, me: true, hold: r.state === 'turn' ? 1 - S.clamp(r.dwell / G.turnTotal, 0, 1) : null,
+    under: r.state === 'under', underTo: r.stroke === 'Breaststroke' ? 13 : S.clamp(r.x + 2.5, 8, 14), leave: r.state === 'block' ? r.dwell : Infinity, state: before ? 'set' : r.state === 'done' ? 'done' : 'go',
+    cheer: G.place <= 3, tired: r.state === 'done' ? .9 : Math.max(Body.ease(.45, .03, r.energy), .9 * (1 - r.energy) * Body.ease(.55, 1.05, r.legD / (r.legLengths * S.LEN))) }, dt);
   for (const sw of world.swimmers) if (sw.rival) {
-    const v = sw.rival, d = v.distance(time), lap = Math.min(r.ev.lengths - 1, Math.floor(d / S.LEN)), x = d - lap * S.LEN, st = r.strokeAt(lap);
-    const per = r.legLengths, leg = Math.floor(lap / per), inLeg = lap % per; if (leg !== sw.leg3d) { sw.leg3d = leg; sw.air = true; sw.up = 1; }
-    const alt = st === 'Freestyle' || st === 'Backstroke'; sw.cyc += dt / (alt ? 1.12 + v.offset * .16 : st === 'Butterfly' ? .86 + v.offset * .1 : .98 + v.offset * .1);
-    const rem = S.LEN - x, last = inLeg === per - 1; let k = 0, after = false;
-    if (!last && rem < 1.0) k = .5 * (1 - rem); else if (inLeg && x < .7) { k = .5 + .5 * x / .7; after = true; }
-    const done = time >= v.time;
-    world.placeSwimmer(sw, { d: d - leg * per * S.LEN, lengths: per, stroke: after ? r.strokeAt(lap - 1) : st, cyc: sw.cyc, crouch: G.crouch, turnK: k, after, under: x < v.under, state: d <= 0 ? 'set' : done ? 'done' : 'go', cheer: sw.lane === leader }, dt);
+    const v = sw.rival, d = v.distance(time), lap = Math.min(r.ev.lengths - 1, Math.floor(d / S.LEN)), x = d - lap * S.LEN, st = r.strokeAt(lap), per = r.legLengths, leg = Math.floor(lap / per), inLeg = lap % per, done = time >= v.time;
+    // They have no fuel gauge, so how badly they fade is a habit of theirs, worse over distance.
+    const u = (inLeg + x / S.LEN) / per, tired = done ? .8 : Body.ease(.55, 1.02, u) * (.25 + .75 * v.offset) * (per > 2 ? 1 : .6), a = world.actor(sw.lane, leg), alt = st === 'Freestyle' || st === 'Backstroke';
+    a.cyc += dt / ((alt ? 1.12 + v.offset * .16 : st === 'Butterfly' ? .86 + v.offset * .1 : .98 + v.offset * .1) * (1 + .15 * tired));
+    swim3d(sw.lane, leg, k => time - v.marks[(k + 1) * per], v.marks[(leg + 1) * per] - time, inLeg === per - 1, {
+      d: d - leg * per * S.LEN, lengths: per, stroke: st, prev: inLeg ? r.strokeAt(lap - 1) : null, cyc: a.cyc, crouch: G.crouch, me: false, hold: null, under: x < v.under, underTo: v.under, leave: time > 0 ? v.reaction - time : Infinity,
+      state: d <= 0 ? 'set' : done ? 'done' : 'go', cheer: sw.lane === leader, tired }, dt);
   }
   world.line(G.mode === 'race' && r.finish === null, G.pace.distance(time));
   const dir = r.lap % 2 ? -1 : 1, x = dir > 0 ? r.x : S.LEN - r.x, tv = { x, dir, under: r.state === 'under' && r.x > S.AIR + .3 };
   if (G.mode === 'intro') { tv.mode = 'intro'; tv.k = S.clamp(G.t / 3, 0, 1); tv.cut = G.t <= dt * 1.5; }
-  else if (before && !r.legIndex) tv.mode = 'set'; else if (r.state === 'done') tv.mode = 'finish';
+  else if (before && !r.legIndex) tv.mode = relay ? 'exchange' : 'set'; else if (r.state === 'done') tv.mode = 'finish';
+  else if (relay && ((r.legLast && r.legIndex < 3 && r.remaining < 6) || (r.legIndex && (before || r.state === 'air')))) tv.mode = 'exchange';
   world.aim(tv, dt);
   if (crowd) { const l = r.lastLap && r.state === 'swim' ? .11 : G.mode === 'finish' ? .13 : G.mode === 'race' ? .06 : .02; crowd.gain.value += (l - crowd.gain.value) * Math.min(1, dt * 2); }
   if (G.mode === 'race') world.hype.value += ((r.lastLap ? .9 : .35) - world.hype.value) * dt;
   G.lineFor -= dt; hud(); board(false);
   if (G.mode === 'finish' && G.t > 4) endRace();
+}
+/* Everyone in one lane: whoever is swimming, and in a relay the ones before and after them.
+   gone(k): seconds since leg k touched. next: seconds until the following leg may leave. */
+function swim3d(lane, leg, gone, next, home, s, dt) {
+  const n = G.legs3d; s.since = gone(leg); s.more = leg < n - 1; s.relay = leg > 0; world.placeSwimmer(world.actor(lane, leg), s, dt);
+  for (let k = 0; k < n; k++) {
+    if (k < leg) world.placeSwimmer(world.actor(lane, k), { d: s.lengths * S.LEN, lengths: s.lengths, state: 'done', since: gone(k), more: true, cheer: false, tired: Math.max(0, 1 - gone(k) / 25) }, dt);
+    else if (k === leg + 1 && next < 1.25) world.placeSwimmer(world.actor(lane, k), { d: 0, lengths: s.lengths, state: 'set', relay: true, leave: next, stroke: 'Freestyle' }, dt);
+    else if (k > leg) world.placeWaiting(world.actor(lane, k), k, k === leg + 1 && home, home);
+  }
 }
 let leader = 0;
 function board(force) {
@@ -156,7 +168,7 @@ function hud() {
   text('gap', !going || !them || r.finish !== null ? '-' : Math.abs(gap) < .25 ? 'Level' : Math.abs(gap).toFixed(1) + ' yd ' + (gap > 0 ? 'back' : 'up'));
 }
 function endRace() { const g = G; G = null; $('hud').hidden = true; world.pace.visible = false; world.hype.value = .2; world.drawBoard('SWIMMING RPG', []); g.o.done(g.race); }
-function clearPool() { world.swimmers.forEach(s => { s.root.visible = false; }); world.wakes.forEach(w => { w.w = 0; }); }
+function clearPool() { world.clear(); }
 
 /* ---------- Menus ---------- */
 const actions = {};
@@ -477,6 +489,6 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 /* Hook for automated tests: drives the same code paths as a person. */
-window.__game = { get race() { return G && G.race; }, get mode() { return G && G.mode; }, skipIntro, skipRace, setSpeed, world, step: dt => { if (G) updateRace(dt); world.render(dt); }, hold: v => { paused = v; } };
+window.__game = { start: startRace, get race() { return G && G.race; }, get mode() { return G && G.mode; }, skipIntro, skipRace, setSpeed, world, step: dt => { if (G) updateRace(dt); world.render(dt); }, hold: v => { paused = v; } };
 home(); requestAnimationFrame(tick);
 }
