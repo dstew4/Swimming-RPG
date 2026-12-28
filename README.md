@@ -2,14 +2,18 @@
 
 A 3D swimming RPG that runs in the browser. You are a college swimmer: train, eat, taper and race your way from your conference meet to The Games. Race seven rivals in an eight-lane pool, 25 yards for college meets and 50 m for the long course season: react to the beep, time every stroke, hit your walls and manage your energy.
 
-It began as Terminal Swimmer, a text game in Python. The original is still here as `Swimming.py`.
+**[Play it in your browser](https://dstew4.github.io/Swimming-RPG/)**
 
-## Play
+![A 100 freestyle race in Swimming RPG](docs/race.jpg)
 
-Open `index.html` in a modern browser. There is nothing to install or build.
+I swam Division I at Notre Dame, so the training model follows how swimmers actually train and taper. It began in 2023 as Terminal Swimmer, a text game I wrote in Python. That version is still here as `Swimming.py`.
+
+## Run it locally
+
+Clone the repo and open `index.html` in a modern browser. There is nothing to install or build.
 
 ```bash
-git clone https://github.com/dstew4/Swimming-Terminal-Game.git
+git clone https://github.com/dstew4/Swimming-RPG.git
 ```
 
 ## Controls
