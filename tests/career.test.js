@@ -90,3 +90,30 @@ test('digging too deep makes you sick', () => {
   let sick = 0; for (let i = 0; i < 60; i++) { const c = make(); c.fatigue = 95; C.practice(c, 'hundreds'); C.dinner(c, 'carbs'); if (c.story === 'sick') sick++; }
   assert.ok(sick > 20);
 });
+
+/* ---- Team and look back ---- */
+test('older careers join South Loop University, and a chosen team is kept', () => {
+  const c = make(); delete c.team; delete c.races; delete c.history; C.upgrade(c);
+  assert.equal(c.team, 'South Loop University'); assert.deepEqual(c.history, []); assert.deepEqual(c.races, []);
+  assert.equal(C.newCareer('A', 'Freestyle', 'combo', {}, 'Other U').team, 'Other U');
+});
+function played(plan) {
+  const c = make(); while (c.days > 0) { if (c.phase === 'story') { c.phase = 'day'; continue; } C.practice(c, plan(c)); C.dinner(c, 'fresh'); }
+  c.champs = [{ id: 'scy-free1500', place: 4, time: 1000 }];
+  const race = S.simulate(Object.assign({ level: 'conference' }, C.raceOptions(c, S.EVENTS[1]), { event: 'scy-free100' }), .1); C.afterRace(c, race, 'conference'); return c;
+}
+test('a finished season is kept and never changes afterwards', () => {
+  const c = played(() => 'sprint25'), before = JSON.stringify(C.snapshot(c)); C.nextSeason(c, false);
+  assert.equal(c.races.length, 0); assert.equal(c.history.length, 1); C.practice(c, 'thresh'); C.dinner(c, 'carbs');
+  assert.equal(JSON.stringify(c.history[0]), before); assert.equal(c.history[0].races[0].day, 0);
+  for (let i = 0; i < 30; i++) C.nextSeason(c, false); assert.equal(c.history.length, 20);
+});
+test('lessons name the actual mistakes', () => {
+  const t = c => C.trainingLessons(C.snapshot(c)).filter(l => !l.good).map(l => l.title).join('|');
+  const bad = t(played(() => 'sprint25'));
+  assert.match(bad, /not meet day/); assert.match(bad, /day after day/); assert.match(bad, /wrong distance/); assert.match(bad, /faded/);
+  assert.match(t(played(() => 'rest')), /faded/);
+  const race = { id: 'scy-free100', day: 0, place: 2, gap: .2, energy: .3, perfect: .2, walls: .5, reaction: 1, dq: null }, r = C.raceLessons([race, Object.assign({}, race, { dq: 'False start' })]).map(l => l.title).join('|');
+  for (const x of [/1 disqualification/, /Energy left/, /timing/, /walls/, /Slow starts/, /So close/]) assert.match(r, x);
+  assert.deepEqual(C.raceLessons([]), []);
+});

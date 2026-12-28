@@ -111,7 +111,7 @@ class Race {
     this.state = 'set'; this.gear = 2; this.drive = 0;
     this.phase = 0; this.strokes = 0; this.lastSide = null; this.streak = 0; this.perfects = 0;
     this.quality = 1; this.wallPress = null; this.dwell = 0;
-    this.reaction = null; this.splits = []; this.dq = null; this.finish = null;
+    this.reaction = null; this.splits = []; this.touches = []; this.dq = null; this.finish = null;
     this.events = [];
     this.rivals = o.level ? makeRivals(this.ev, LEVELS[o.level], o.nemesis) : [];
   }
@@ -218,7 +218,7 @@ class Race {
     if (next < edge) { this.d = next; return; }
     const at = this.t - (next - edge) / this.v;     // exact touch time, not the frame's
     this.splits.push(at);
-    this.quality = this.wallPress ?? 0.35;
+    this.quality = this.wallPress ?? 0.35; this.touches.push(this.quality);
     if (this.lastLap) {
       this.d = this.total; this.finish = at; this.v = 0; this.state = 'done'; this.emit('finish');
     } else {

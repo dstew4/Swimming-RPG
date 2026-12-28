@@ -253,6 +253,10 @@ class World {
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, w / 2, h / 2 + size * .04);
     const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
   }
+  setBanner(text) {
+    if (text === this.bannerText) return; this.bannerText = text;
+    if (this.banner.map) this.banner.map.dispose(); this.banner.map = this.label(text.toUpperCase(), '#0b4f8a', '#ffffff', 1024, 96, 74);
+  }
   buildArena() {
     const S = this.scene, std = (color, r) => new T.MeshStandardMaterial({ color, roughness: r ?? .8 });
     const box = (w, h, d, mat, x, y, z) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); S.add(m); return m; };
@@ -303,7 +307,7 @@ class World {
       cb.setColorAt(i, col.set(shirts[Math.random() * shirts.length | 0])); ch.setColorAt(i, col.set(skins[Math.random() * skins.length | 0])); });
     S.add(cb, ch);
     // Barrier banners
-    const ban = new T.MeshBasicMaterial({ map: this.label('SWIMMING RPG', '#0b4f8a', '#ffffff', 1024, 96, 74) });
+    const ban = this.banner = new T.MeshBasicMaterial(); this.setBanner('Swimming RPG');
     for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(10, .95), ban); m.position.set(i * 10, .8, s * 16.9); if (s > 0) m.rotation.y = PI; S.add(m); }
     // Shell: far walls and roof lights
     const wall = std(0xa9cfdc); box(100, 26, .5, wall, 25, 11, -28); box(100, 26, .5, wall, 25, 11, 28); box(.5, 26, 58, wall, 74, 11, 0); box(.5, 26, 58, wall, -16, 11, 0);

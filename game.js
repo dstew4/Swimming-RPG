@@ -48,7 +48,7 @@ function wash(dur, vol, freq) {
 let G = null, paused = false;
 function startRace(o) {                   // {event, level, stats, specialty, fatigue, name, look, title, done}
   audio(); ui.innerHTML = ''; paused = false;
-  const race = new S.Race(o); world.setPool(race.pool);
+  const race = new S.Race(o); world.setPool(race.pool); world.setBanner(o.team || 'Swimming RPG');
   G = { o, race, mode: 'intro', t: 0, wait: 0, cyc: 0, after: 0, crouch: 0, warned: '', turnTotal: 1, pace: new S.Rival(race.ev, race.ev.par, 0, ''), boardAt: 0 };
   world.swimmers.forEach((sw, i) => {
     const you = sw.lane === 4, r = race.rivals.find(r => r.lane === sw.lane); sw.air = true; sw.up = 1; sw.cyc = Math.random();
@@ -205,15 +205,16 @@ function help(back) {
     <div class="row">${btn('ok', 'Got it')}</div>`, '', { ok: back });
 }
 function create(d) {
-  d = d || { name: '', specialty: 'Freestyle', fiber: 'combo', skin: LOOKS.skin[1], cap: LOOKS.cap[1] };
-  const keep = () => { d.name = $('nm').value; }, set = k => v => { keep(); d[k] = LOOKS[k] ? LOOKS[k][v] : v; create(d); };
+  d = d || { name: '', team: C.TEAM, specialty: 'Freestyle', fiber: 'combo', skin: LOOKS.skin[1], cap: LOOKS.cap[1] };
+  const keep = () => { d.name = $('nm').value; d.team = $('tm').value; }, set = k => v => { keep(); d[k] = LOOKS[k] ? LOOKS[k][v] : v; create(d); };
   show(`<h2>Your swimmer</h2><label class="f" for="nm">Name</label><input type="text" id="nm" maxlength="16" autocomplete="off" value="${esc(d.name)}" placeholder="Rookie">
+    <label class="f" for="tm">College team</label><input type="text" id="tm" maxlength="26" autocomplete="off" value="${esc(d.team)}" placeholder="${C.TEAM}">
     <h3>Specialty</h3>${pick('specialty', S.STROKES.map(s => [s, s]), d.specialty)}
     <h3>Muscle fiber</h3>${pick('fiber', [['fast', 'Fast twitch', 'Gains speed quicker'], ['combo', 'Combo', 'Balanced gains'], ['slow', 'Slow twitch', 'Gains endurance quicker']], d.fiber)}
     <div class="two"><div><h3>Skin</h3>${swatch('skin', d.skin)}</div><div><h3>Cap</h3>${swatch('cap', d.cap)}</div></div>
     <div class="row">${btn('ok', 'Start training')}${btn('back', 'Back', true)}</div>`, '',
   { specialty: set('specialty'), fiber: set('fiber'), skin: set('skin'), cap: set('cap'), back: home,
-    ok: () => { keep(); save.career = C.newCareer(d.name.trim() || 'Rookie', d.specialty, d.fiber, { skin: d.skin, cap: d.cap }); store(); welcome(); } });
+    ok: () => { keep(); save.career = C.newCareer(d.name.trim() || 'Rookie', d.specialty, d.fiber, { skin: d.skin, cap: d.cap }, d.team.trim()); store(); welcome(); } });
 }
 const LABEL = { xp: 'XP' };
 /* Only XP is ever shown as a number. Everything physical has to be read from the signs. */
@@ -232,7 +233,7 @@ const KIND = { speed: 'Speed', endurance: 'Endurance', technique: 'Technique', w
 
 function welcome() {
   const c = save.career;
-  show(`<h2>Day one</h2><p>You are a college swimmer. College meets are swum in a 25-yard pool. Win gold at conference to reach nationals. Win there and you move up to the long course season, in a 50 m pool: the World Championships, then The Games.</p>
+  show(`<h2>Day one</h2><p>You swim for ${esc(c.team)}. College meets are swum in a 25-yard pool. Win gold at conference to reach nationals. Win there and you move up to the long course season, in a 50 m pool: the World Championships, then The Games.</p>
     <p>You have 14 days until the ${meetName(c)}. Each day, pick a practice and pick a dinner. Now and then something comes up and you decide how to handle it.</p>
     <p>You will never see your fitness as a number. No coach does. Read the signs: your morning pulse (low is fresh), your legs and the stopwatch. A slow practice might mean you are losing fitness, or that you are buried under good work.</p>
     <p>You get better at exactly what you train, and only once you recover from it.</p>
@@ -248,11 +249,11 @@ function hub() {
   if (c.days <= 0) return champs();
   const sets = c.offer.concat('rest').map(C.setById);
   show(`<div class="top"><h2>${esc(c.name)}</h2>${badge(c)}</div>
-    <p class="when"><b>${c.days} day${c.days === 1 ? '' : 's'}</b> to the ${meetName(c)}.</p>
+    <p class="when">${esc(c.team)}. <b>${c.days} day${c.days === 1 ? '' : 's'}</b> to the ${meetName(c)}.</p>
     <div class="days">${Array.from({ length: 15 }, (_, i) => `<i class="${i === 14 ? 'meet' : i < 14 - c.days ? 'past' : ''}"></i>`).join('')}</div>
     ${signs(c)}<h3>Today's practice</h3><div class="cards">${sets.map(s => card('set:' + s.id, s.name, s.note, setTags(s), KIND[s.type])).join('')}</div>
-    <div class="row">${btn('dual', C.raceDay(c) === 'dual' ? 'College dual meet' : 'Tune-up meet')}${btn('me', 'Swimmer', true)}${btn('home', 'Menu', true)}</div>`, 'wide hub',
-  { set: id => { C.practice(c, id); store(); hub(); }, me: profile, home,
+    <div class="row">${btn('dual', C.raceDay(c) === 'dual' ? 'College dual meet' : 'Tune-up meet')}${btn('me', 'Swimmer', true)}${btn('look', 'Look back', true)}${btn('home', 'Menu', true)}</div>`, 'wide hub',
+  { set: id => { C.practice(c, id); store(); hub(); }, me: profile, look: lookback, home,
     dual: () => events(C.raceDay(c), S.LEVELS[C.raceDay(c)].about + ' Racing replaces practice today. It earns XP and sharpens you for that distance, but it takes something out of you.', [], e => {
       const o = C.raceOptions(c, e); C.dualMeet(c, e); store(); careerRace(e, C.raceDay(c), o, hub); }, hub) });
 }
@@ -274,7 +275,7 @@ function perks(offer) {
 }
 function profile() {
   const c = save.career, [w, l] = c.h2h, best = S.EVENTS.filter(e => c.best[e.id]);
-  show(`<div class="top"><h2>${esc(c.name)}</h2>${badge(c)}</div><p>Season ${c.season}. ${c.specialty}, ${{ fast: 'fast twitch', combo: 'combo fiber', slow: 'slow twitch' }[c.fiber]}. ${C.xpNeeded(c.level) - c.xp} XP to level ${c.level + 1}.</p>
+  show(`<div class="top"><h2>${esc(c.name)}</h2>${badge(c)}</div><p>${esc(c.team)}. Season ${c.season}. ${c.specialty}, ${{ fast: 'fast twitch', combo: 'combo fiber', slow: 'slow twitch' }[c.fiber]}. ${C.xpNeeded(c.level) - c.xp} XP to level ${c.level + 1}.</p>
     <p>Medals: ${medalText(c.medals)}. ${w + l ? `Against ${c.rival}: ${w} won, ${l} lost.` : `Rival: ${c.rival}.`}</p>
     <h3>Perks</h3>${c.perks.length ? `<dl>${c.perks.map(p => `<dt>${C.PERKS[p].name}</dt><dd>${C.PERKS[p].note}</dd>`).join('')}</dl>` : '<p>None yet. Practice and race to level up.</p>'}
     ${Object.keys(S.COURSES).map(k => [S.COURSES[k].name, best.filter(e => e.course === k)]).filter(x => x[1].length).map(([n, list]) => `<h3>Best times, ${n}</h3><table>${list.map(e => `<tr><td>${evName(e)}</td><td></td><td>${S.formatTime(c.best[e.id])}</td></tr>`).join('')}</table>`).join('')}
@@ -286,7 +287,7 @@ function events(level, text, used, go, back) {
     <div class="row">${btn('back', 'Back', true)}</div>`, 'wide', { ev: id => go(S.EVENTS.find(e => e.id === id)), back });
 }
 function careerRace(ev, level, stats, next, onDone) {
-  const c = save.career, o = Object.assign({ event: ev, level, name: c.name, look: c.look, title: evName(ev) }, stats);
+  const c = save.career, o = Object.assign({ event: ev, level, name: c.name, team: S.LEVELS[level].course === 'short' ? c.team : null, look: c.look, title: evName(ev) }, stats);
   o.done = race => { const gain = C.afterRace(c, race, level); if (onDone) onDone(race); store(); results(race, o, gain.pb, next, gain); };
   o.quit = next; startRace(o);
 }
@@ -295,20 +296,36 @@ function logTable(c) {
   const days = c.log.slice(1); if (!days.length) return '';
   return `<h3>Training log</h3><table class="log">${days.map(d => `<tr><td>${d.day}</td><td>${d.set || 'Sick day'}</td><td>${watchText(d.watch)}</td></tr>`).join('')}</table>`;
 }
-/* After the season, open the hood. */
-function review() {
-  const c = save.career, L = c.log, names = { speed: 'Speed', endurance: 'Endurance', technique: 'Technique', walls: 'Walls' };
-  const peak = L.reduce((a, b) => (b.form > a.form ? b : a)), end = L[L.length - 1], left = C.STATS.reduce((a, k) => a + c.pending[k], 0), most = C.STATS.reduce((a, k) => a + Math.max(0, c.stats[k] - c.from[k]), 0);
-  const zone = C.ZONE_NAME[C.courseOf(c)], z = C.ZONES.slice().sort((a, b) => c.pace[b] - c.pace[a]);
-  const head = end.form >= peak.form - 2 ? 'You peaked on the right day.' : `You peaked on day ${peak.day}, not meet day.`;
-  const why = end.form >= peak.form - 2 ? '' : end.fat > 22 ? 'You were still carrying fatigue when the meet started. Back off sooner.' : 'You rested too long and fitness slipped away.';
-  show(`<h2>${head}</h2><p>${why} This is what was going on underneath all season. Form is your fitness with the tiredness taken off, and it is what you race with.</p>
+/* ---------- Season look back ---------- */
+const seasonResult = s => { const m = s.champs.filter(x => x.place && x.place <= 3).sort((a, b) => a.place - b.place)[0], b = s.champs.filter(x => x.place).sort((a, b) => a.place - b.place)[0];
+  return m ? ['Gold', 'Silver', 'Bronze'][m.place - 1] + ' in the ' + evName(S.EVENTS.find(e => e.id === m.id)) : b ? 'Best finish: ' + ord(b.place) : 'No result'; };
+function lookback() {
+  const c = save.career, done = c.history.slice().reverse(), over = c.days <= 0 && c.phase === 'day' && c.champs && c.champs.length >= 3, lost = c.season - 1 - c.history.length;
+  show(`<h2>Season look back</h2><p>See what you did, what it did to you and what to change.</p><div class="cards one">
+    ${card('now:1', `Season ${c.season}${over ? '' : ', so far'}`, over ? seasonResult(c) : 'Your races and training log. The fitness curves open after the championship', '', meetName(c))}
+    ${done.map((s, i) => card('see:' + i, 'Season ' + s.season, seasonResult(s), '', S.LEVELS[S.TIERS[s.tier]].name)).join('')}</div>
+    ${lost > 0 ? `<p>${lost === 1 ? 'One earlier season is' : lost + ' earlier seasons are'} not here. ${lost === 1 ? 'It was' : 'They were'} not saved in full.</p>` : ''}<div class="row">${btn('back', 'Back')}</div>`, '',
+  { back: hub, now: () => (over ? review(C.snapshot(c), lookback) : soFar()), see: i => review(done[i], lookback) });
+}
+const lessonList = l => { const part = (good, h) => { const x = l.filter(y => y.good === good); return x.length ? `<h3>${h}</h3><dl class="lessons">${x.map(y => `<dt>${y.title}</dt><dd>${y.text}</dd>`).join('')}</dl>` : ''; }; return part(false, 'What to fix') + part(true, 'What worked'); };
+const raceTable = races => (races.length ? `<h3>Races</h3><table class="log"><tr><td>Day</td><td>Event</td><td>Place</td><td>Time</td><td>Behind</td></tr>${races.map(r => `<tr><td>${r.day || 'Meet'}</td><td>${evName(S.EVENTS.find(e => e.id === r.id))}</td><td>${r.dq ? 'DQ' : ord(r.place)}</td><td>${r.dq ? '' : S.formatTime(r.time)}</td><td>${r.dq || r.gap <= 0 ? '' : r.gap.toFixed(2)}</td></tr>`).join('')}</table>` : '');
+/* Mid-season: only what the player could already know. */
+function soFar() {
+  const c = save.career, some = c.races.length || c.log.length > 1;
+  show(`<h2>Season ${c.season}, so far</h2>${some ? '' : '<p>Nothing to look back on yet. Practice or race first.</p>'}${lessonList(C.raceLessons(c.races))}${raceTable(c.races)}${logTable(c)}<div class="row">${btn('back', 'Back')}</div>`, '', { back: lookback });
+}
+/* After the season, open the hood. s is a finished season from C.snapshot. */
+function review(s, back) {
+  const L = s.log, names = { speed: 'Speed', endurance: 'Endurance', technique: 'Technique', walls: 'Walls' }, train = C.trainingLessons(s), meals = Object.fromEntries(C.MEALS.map(m => [m.id, m.name]));
+  show(`<h2>Season ${s.season} look back</h2><p>${S.LEVELS[S.TIERS[s.tier]].name}. ${seasonResult(s)}.</p>
+    ${lessonList(train.concat(C.raceLessons(s.races)))}
+    <h3>Under the surface</h3><p>Form is your fitness with the tiredness taken off, and it is what you race with. You want it highest on meet day.</p>
     <div class="legend"><span><i style="background:#0a78c2"></i>Fitness</span><span><i style="background:#7a3fb0"></i>Form</span><span><i style="background:#d8352a"></i>Fatigue</span></div>
     <div id="chart" tabindex="0" role="img" aria-label="Fitness, form and fatigue by day"><svg></svg><div id="tipbox" hidden></div></div>
-    <div class="two"><div><h3>What you built</h3><table class="log">${C.STATS.map(k => `<tr><td>${names[k]}</td><td></td><td>${c.from[k].toFixed(1)} to ${c.stats[k].toFixed(1)}</td></tr>`).join('')}</table></div>
-    <div><h3>What it was for</h3><p>Your training suited the ${zone[z[0]]} best and the ${zone[z[2]]} least.</p>${left > .35 ? `<p>${Math.round(left / (left + most) * 100)}% of the work you did had not sunk in by the meet.</p>` : '<p>Nearly all the work you did had sunk in by the meet.</p>'}</div></div>
-    <details><summary>Numbers by day</summary><table class="log"><tr><td>Day</td><td>Practice</td><td>Fitness</td><td>Form</td><td>Fatigue</td></tr>${L.map(d => `<tr><td>${d.day}</td><td>${d.set || (d.day ? 'Sick day' : 'Start')}</td><td>${d.fit.toFixed(0)}</td><td>${d.form.toFixed(0)}</td><td>${d.fat.toFixed(0)}</td></tr>`).join('')}</table></details>
-    <div class="row">${btn('back', 'Back')}</div>`, 'wide', { back: summary });
+    <div class="two"><div><h3>What you built</h3><table class="log">${C.STATS.map(k => `<tr><td>${names[k]}</td><td></td><td>${s.from[k].toFixed(1)} to ${s.stats[k].toFixed(1)}</td></tr>`).join('')}</table></div>
+    <div>${s.champs.length && !s.races.some(r => r.day === 0) ? `<h3>Championship</h3>${champRows(s)}` : ''}</div></div>${raceTable(s.races)}
+    <details><summary>Day by day</summary><table class="log"><tr><td>Day</td><td>Practice</td><td>Dinner</td><td>Fitness</td><td>Form</td><td>Fatigue</td></tr>${L.map(d => `<tr><td>${d.day}</td><td>${d.set || (d.day ? 'Sick day' : 'Start')}</td><td>${d.set && meals[d.meal] || ''}</td><td>${d.fit.toFixed(0)}</td><td>${d.form.toFixed(0)}</td><td>${d.fat.toFixed(0)}</td></tr>`).join('')}</table></details>
+    <div class="row">${btn('back', 'Back')}</div>`, 'wide', { back });
   drawCurves(L);
 }
 function drawCurves(L) {
@@ -344,7 +361,7 @@ const champRows = c => `<table>${c.champs.map(x => `<tr${x.place === 1 ? ' class
 function summary() {
   const c = save.career, won = c.champs.some(x => x.place === 1), last = c.tier === S.TIERS.length - 1;
   const msg = won && last ? 'Champion at The Games. There is nothing higher. Come back and defend it.' : won ? `Gold. Next season you swim at the ${S.LEVELS[S.TIERS[c.tier + 1]].name}.${C.courseOf(c) === 'short' && S.LEVELS[S.TIERS[c.tier + 1]].course === 'long' ? ' That is long course: a 50 m pool, fewer walls and slower times.' : ''}` : 'No gold this time. Your fitness carries over, so next season starts ahead of this one.';
-  show(`<h2>Season ${c.season} is over</h2><p>${msg}</p>${champRows(c)}<p style="margin-top:14px">Career medals: ${medalText(c.medals)}.</p><div class="row">${btn('next', 'Next season')}${btn('review', 'See the curves', true)}</div>`, '', { review, next: () => { C.nextSeason(c, won); store(); hub(); } });
+  show(`<h2>Season ${c.season} is over</h2><p>${msg}</p>${champRows(c)}<p style="margin-top:14px">Career medals: ${medalText(c.medals)}.</p><div class="row">${btn('next', 'Next season')}${btn('review', 'Season look back', true)}</div>`, '', { review: () => review(C.snapshot(c), summary), next: () => { C.nextSeason(c, won); store(); hub(); } });
 }
 function results(race, o, pb, next, gain) {
   const rows = race.results(), me = rows.find(r => r.you), ev = race.ev;
@@ -353,7 +370,7 @@ function results(race, o, pb, next, gain) {
   const tip = race.dq === 'False start' ? 'Wait for the beep. Any press before it counts.' : race.dq ? 'Break out when the marker nears the red.' :
     race.energy > .15 ? `You finished with ${Math.round(race.energy * 100)}% energy left. Sprint earlier.` : race.energy <= .005 && ev.dist > 50 ? 'You ran out of energy before the wall. Hold Race longer before you sprint.' :
     race.perfects < race.strokes * .4 ? 'Aim for the bright centre of the green zone. That is where the speed is.' : 'Well paced. More speed has to come from training and walls.';
-  show(`<h2>${evName(ev)}</h2><p>${S.LEVELS[o.level].name}, ${poolName(ev)}</p><div class="big">${me.dq ? 'DQ' : ord(me.place)}</div><p>${me.dq ? me.dq + '.' : S.formatTime(me.time) + (pb ? ', a personal best.' : '.')} ${tip}</p>
+  show(`<h2>${evName(ev)}</h2><p>${o.team ? esc(o.team) + '. ' : ''}${S.LEVELS[o.level].name}, ${poolName(ev)}</p><div class="big">${me.dq ? 'DQ' : ord(me.place)}</div><p>${me.dq ? me.dq + '.' : S.formatTime(me.time) + (pb ? ', a personal best.' : '.')} ${tip}</p>
     ${gain ? `<p class="tags">${tags(gain)}${gain.levels ? '<em class="lvl">Level up</em>' : ''}<em class="${gain.beat ? 'good' : 'bad'}">${gain.beat ? 'Beat' : 'Lost to'} ${o.nemesis}</em></p>` : ''}
     <div class="two"><table>${rows.map(r => `<tr class="${r.you ? 'you' : r.nemesis ? 'riv' : ''}"><td>${r.place || ''}</td><td>${esc(r.you ? o.name : r.name)}</td><td>${S.formatTime(r.time)}</td></tr>`).join('')}</table>
     <div>${me.dq ? '' : `<p style="margin:0">Reaction ${race.reaction.toFixed(2)}. Perfect strokes: ${race.perfects} of ${race.strokes}.</p>${sp.length > 1 ? '<h3>Splits</h3>' + sp.map(s => `<div class="stat" style="grid-template-columns:58px 1fr 64px"><span>${s.d} ${ev.unit}</span><div class="bar"><i style="width:${s.t / slow * 100}%"></i></div><b>${S.formatTime(s.t)}</b></div>`).join('') : ''}`}</div></div>

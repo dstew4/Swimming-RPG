@@ -42,6 +42,7 @@ table{border-collapse:collapse;width:100%}td{padding:7px 8px;font:600 21px/1.1 v
 tr.you td{background:var(--yellow)}tr+tr td{border-top:1px solid #d6e8ed}
 .big{font:italic 800 76px/.9 var(--head);margin:4px 0}
 dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0}dt{font:700 20px/1.2 var(--head)}dd{margin:0}
+dl.lessons{display:block}.lessons dd{margin:0 0 12px;max-width:62ch}
 kbd{font:700 18px/1 var(--head);background:var(--ink);color:#fff;border-radius:3px;padding:3px 8px;display:inline-block}
 
 .top{display:flex;justify-content:space-between;align-items:center;gap:16px}.top h2{margin:0;overflow-wrap:anywhere}

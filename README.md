@@ -35,7 +35,7 @@ On a phone, use the on-screen pads.
 
 ### The training model
 
-You never see your fitness during a season. You see what a coach sees: morning pulse, legs, mood and the stopwatch, all a little noisy. After the championship you can open the real curves.
+You never see your fitness during a season. You see what a coach sees: morning pulse, legs, mood and the stopwatch, all a little noisy. After the championship, the season look back opens the real curves and tells you what to fix. Past seasons are kept.
 
 - **Specificity (SAID):** you adapt to the pace you train, by race distance.
 - **Fitness and fatigue:** both rise with training, but fatigue fades in days and fitness in weeks. Form is the difference.

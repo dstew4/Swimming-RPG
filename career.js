@@ -3,7 +3,7 @@
 'use strict';
 const S = typeof module !== 'undefined' && module.exports ? require('./sim.js') : root.Sim;
 const { clamp, rand } = S;
-const DAYS = 14, STATS = ['speed', 'endurance', 'technique', 'walls'];
+const TEAM = 'South Loop University', DAYS = 14, STATS = ['speed', 'endurance', 'technique', 'walls'];
 
 /* Gains are relative: gains() scales them for fiber, perks, fatigue and how good you already are. fatigue is the cost; negative recovers. */
 const SETS = [
@@ -91,15 +91,15 @@ const STORY = [
     a: ['Shave down', { conf: 14 }, 'The water feels like silk. You feel fast.'], b: ['Keep it for next year', { xp: 12 }, 'You hold the speaker and pick the songs.'] },
 ];
 
-function newCareer(name, specialty, fiber, look) {
+function newCareer(name, specialty, fiber, look, team) {
   const stats = { speed: 4, endurance: 4, technique: 4, walls: 4 };
   if (fiber === 'fast') { stats.speed += 1; stats.endurance -= 0.5; }
   if (fiber === 'slow') { stats.endurance += 1; stats.speed -= 0.5; }
-  return upgrade({ name, specialty, fiber, look, stats, fatigue: 20, days: DAYS, season: 1, tier: 0, best: {}, medals: [0, 0, 0], champs: null });
+  return upgrade({ name, team: team || TEAM, specialty, fiber, look, stats, fatigue: 20, days: DAYS, season: 1, tier: 0, best: {}, medals: [0, 0, 0], champs: null });
 }
 /* Fills in anything an older save lacks, so existing careers carry on. */
 function upgrade(c) {
-  const base = { conf: 50, xp: 0, level: 1, points: 0, perks: [], perkOffer: null, phase: 'day', offer: null, today: null, fuel: 0, meal: null, mealRun: 0,
+  const base = { team: TEAM, races: [], history: [], conf: 50, xp: 0, level: 1, points: 0, perks: [], perkOffer: null, phase: 'day', offer: null, today: null, fuel: 0, meal: null, mealRun: 0,
     story: null, seen: [], log: [], watch: {}, signs: null, from: null,
     pending: { speed: 0, endurance: 0, technique: 0, walls: 0 }, recent: { speed: 0, endurance: 0, technique: 0, walls: 0 }, idle: { speed: 0, endurance: 0, technique: 0, walls: 0 },
     pace: { sprint: 35, mid: 35, dist: 35 }, rival: S.RIVALS[Math.floor(Math.random() * S.RIVALS.length)], h2h: [0, 0] };
@@ -173,7 +173,7 @@ function night(c) {
 }
 /* Points on the curves. In race speed, 100 fatigue costs what 45 points of fitness gives. */
 const curve = c => { const fit = STATS.reduce((a, k) => a + c.stats[k], 0) * 2.5; return { fit, fat: c.fatigue, form: Math.max(0, fit - 0.45 * c.fatigue) }; };
-const record = c => c.log.push(Object.assign({ day: DAYS - c.days, set: c.today ? c.today.name : null, watch: c.today ? c.today.watch : null, pulse: null }, curve(c)));
+const record = c => c.log.push(Object.assign({ day: DAYS - c.days, set: c.today ? c.today.name : null, watch: c.today ? c.today.watch : null, meal: c.log.length ? c.meal : null, pulse: null }, curve(c)));
 
 /* ---------- What a coach can see ----------
    The player never sees the model during a season, only these noisy signs of it. */
@@ -262,6 +262,9 @@ function choose(c, side) {
 const raceOptions = (c, ev) => ({ pace: c.pace[zoneOf(ev.dist)], stats: Object.assign({}, c.stats), specialty: c.specialty, fatigue: c.fatigue, confidence: c.conf, fuel: c.fuel, perks: c.perks.slice(), nemesis: c.rival });
 function afterRace(c, race, level) {
   const rows = race.results(), me = rows.find(r => r.you), them = rows.find(r => r.nemesis), id = race.ev.id, before = c.level;
+  const top = rows.find(r => !r.you), n = race.touches.length;
+  c.races.push({ day: c.days > 0 ? Math.min(DAYS, DAYS - c.days + 1) : 0, id, level, place: me.place, time: race.dq ? null : me.time, dq: race.dq, gap: race.dq ? null : me.time - top.time,
+    energy: race.energy, perfect: race.strokes ? race.perfects / race.strokes : 0, reaction: race.reaction, walls: n ? race.touches.reduce((a, b) => a + b, 0) / n : null });
   const pb = !race.dq && (!c.best[id] || me.time < c.best[id]); if (pb) c.best[id] = me.time;
   const beat = !!them && !race.dq && me.time < them.time; if (them) c.h2h[beat ? 0 : 1]++;
   const big = level === 'dual' || level === 'tuneup' ? 1 : 1.6;
@@ -280,7 +283,58 @@ function perkOffer(c) {
 }
 function takePerk(c, id) { c.perks.push(id); c.points--; c.perkOffer = null; }
 
+/* ---------- Looking back ----------
+   A finished season is kept whole, so its curves and lessons can be read later. */
+const KEEP = 20;
+const snapshot = c => JSON.parse(JSON.stringify({ season: c.season, tier: c.tier, log: c.log, from: c.from, stats: c.stats, pending: c.pending, pace: c.pace, champs: c.champs || [], races: c.races }));
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+/* What went right and wrong at the races. Nothing here is hidden, so it can be shown mid-season. */
+function raceLessons(races) {
+  const out = [], add = (good, title, text) => out.push({ good, title, text }), dq = races.filter(r => r.dq), ok = races.filter(r => !r.dq);
+  const avg = k => ok.reduce((a, r) => a + r[k], 0) / ok.length, dist = r => S.EVENTS.find(e => e.id === r.id).dist;
+  if (dq.length) { const early = dq.filter(r => r.dq === 'False start').length, deep = dq.length - early;
+    add(false, plural(dq.length, 'disqualification'), [early ? 'You went before the beep. A slow start costs a tenth; a false start costs the race.' : '', deep ? 'You stayed under past 15 m. Break out as soon as the hint says you are losing speed.' : ''].filter(Boolean).join(' ')); }
+  if (!ok.length) return out;
+  const full = ok.filter(r => r.energy > .15), empty = ok.filter(r => r.energy <= .005 && dist(r) > 50);
+  if (full.length) add(false, 'Energy left over', `You finished ${plural(full.length, 'race')} with more than 15% in the tank. Start your sprint earlier.`);
+  if (empty.length) add(false, 'Ran out of energy', `You hit empty before the wall in ${plural(empty.length, 'race')}. Hold Race longer before you sprint.`);
+  if (!full.length && !empty.length) add(true, 'Good pacing', 'You used the tank and still made it to the wall.');
+  if (avg('perfect') < .4) add(false, 'Stroke timing', `${Math.round(avg('perfect') * 100)}% of your strokes were perfect. Aim for the bright centre of the green, and slow the pace a notch if you are rushing.`);
+  else if (avg('perfect') > .6) add(true, 'Clean strokes', `${Math.round(avg('perfect') * 100)}% of your strokes were perfect.`);
+  if (avg('walls') < .75) add(false, 'Sloppy walls', 'Your turns and touches were often early or late. Press when the marker is in the middle of the green.');
+  else if (avg('walls') > .9) add(true, 'Sharp walls', 'You hit nearly every turn and touch.');
+  if (avg('reaction') > .85) add(false, 'Slow starts', `Your average reaction was ${avg('reaction').toFixed(2)}. Under 0.70 is good.`);
+  const close = ok.filter(r => r.place > 1 && r.gap < .5 && r.day === 0).sort((a, b) => a.gap - b.gap)[0];
+  if (close) add(false, 'So close', `You missed gold by ${Math.max(.01, close.gap).toFixed(2)}. One better turn or start covers that.`);
+  return out;
+}
+/* What the hidden training model says. Only for a finished season. */
+function trainingLessons(s) {
+  const out = [], add = (good, title, text) => out.push({ good, title, text }), L = s.log, days = L.slice(1), end = L[L.length - 1];
+  const peak = L.reduce((a, b) => (b.form > a.form ? b : a)), onTime = end.form >= peak.form - 2, kind = d => (SETS.find(x => x.name === d.set) || { type: 'other' }).type;
+  if (onTime) add(true, 'You peaked on the right day', 'Keep that taper.');
+  else if (end.fat > 22) { const hard = days.filter(d => { const x = SETS.find(y => y.name === d.set); return x && x.fatigue >= 11; }).pop();
+    add(false, `You peaked on day ${peak.day}, not meet day`, `You were still carrying fatigue when the meet started.${hard ? ` Your last demanding practice was day ${hard.day}.` : ''} Back off sooner.`); }
+  else add(false, `You peaked on day ${peak.day}, not meet day`, 'You rested too long and fitness slipped away. Keep some work in the last week.');
+  const sick = days.filter(d => !d.set).length, buried = days.filter(d => d.fat > 60).length;
+  if (sick) add(false, plural(sick, 'sick day'), 'You dug too deep. Rest when your legs are heavy and your pulse stays high for two days running.');
+  else if (buried >= 2) add(false, 'Buried in work', `You spent ${buried} days very tired. Work barely sinks in at that level, and you risk getting sick.`);
+  const left = STATS.reduce((a, k) => a + s.pending[k], 0), built = STATS.reduce((a, k) => a + Math.max(0, s.stats[k] - s.from[k]), 0), share = left / (left + built || 1);
+  if (left > .35 && share > .15) add(false, 'Work that came too late', `${Math.round(share * 100)}% of the work you did had not sunk in by the meet. Do the big sets in the first 10 days.`);
+  const run = days.filter((d, i) => i && kind(d) === kind(days[i - 1]) && STATS.includes(kind(d))).length;
+  if (run >= 3) add(false, 'Same thing, day after day', `You repeated the same kind of practice ${run} times. The second day in a row pays much less, so alternate.`);
+  const lost = STATS.filter(k => s.stats[k] < s.from[k] - .1);
+  if (lost.length) add(false, 'Skills that faded', `You lost ${lost.join(' and ')} over the season. One practice every three or four days is enough to hold it.`);
+  const z = ZONES.slice().sort((a, b) => s.pace[b] - s.pace[a]), swum = s.champs.map(x => zoneOf(S.EVENTS.find(e => e.id === x.id).dist)), names = ZONE_NAME[S.LEVELS[S.TIERS[s.tier]].course];
+  if (swum.length && s.pace[z[0]] - s.pace[z[2]] > 8) {
+    if (swum.includes(z[0])) add(true, 'You raced what you trained', `Your practices suited the ${names[z[0]]} best, and you swam it.`);
+    else add(false, 'You raced the wrong distance', `Your practices suited the ${names[z[0]]} best, but you did not enter one at the championship.`);
+  }
+  return out;
+}
+
 function nextSeason(c, won) {
+  c.history.push(snapshot(c)); if (c.history.length > KEEP) c.history.shift(); c.races = [];
   if (won && c.tier < S.TIERS.length - 1) c.tier++;
   // The off-season: absorb what is left, lose some sharpness.
   for (const k of STATS) { c.stats[k] = Math.min(10, c.stats[k] + c.pending[k] * 0.6); c.pending[k] = c.recent[k] = c.idle[k] = 0; }
@@ -288,7 +342,7 @@ function nextSeason(c, won) {
   c.season++; c.days = DAYS; c.fatigue = 20; c.champs = null; c.seen = []; c.fuel = 0; c.meal = null; c.mealRun = 0; c.phase = 'day'; c.log = []; c.watch = {}; c.from = Object.assign({}, c.stats); record(c); morning(c); deal(c);
 }
 
-const api = { DAYS, STATS, SETS, REST, MEALS, PERKS, STORY, TITLES, setById, newCareer, upgrade, preview, practice, dualMeet, mealEffect, bored, dinner, choose,
+const api = { TEAM, snapshot, raceLessons, trainingLessons, DAYS, STATS, SETS, REST, MEALS, PERKS, STORY, TITLES, setById, newCareer, upgrade, preview, practice, dualMeet, mealEffect, bored, dinner, choose,
   raceOptions, afterRace, perkOffer, takePerk, nextSeason, xpNeeded, title, addXp,
   ZONES, ZONE_NAME, zoneOf, courseOf, raceDay, curve, night, effort, target };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Career = api;
