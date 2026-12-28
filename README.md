@@ -51,7 +51,7 @@ One turn is one training week. There are 29, starting around Labor Day.
 | Late March | National Championships, for anyone who made a cut |
 
 - **Together or in groups:** the whole team can do the same week, or split into sprint, middle distance and distance groups with their own plans. You can stand on deck with one group. It gains a little more and is the only one timed.
-- **A week:** main work (aerobic base, threshold, race pace, speed and power, technique and walls, or mixed), volume in yards, and lifting. The board shows the main sets for each day. Plans carry over until you change them.
+- **A week:** main work (aerobic base, threshold, VO2 max, race pace, speed and power, technique and walls, or mixed), volume in yards, and lifting. The board shows the main sets for each day. Plans carry over until you change them.
 - **Dual meets:** 14 events in the usual order. Places score 9, 4, 3, 2, 1, relays 11 and 4.
 - **Championships:** prelims, A final and B final. Sixteen places score, from 20 points to 1, and relays count double.
 - **Lineups:** the assistant fills one in and you can change it. At most three individual events and four relays each. Coach any race yourself, or let them swim.
@@ -70,6 +70,7 @@ You never see fitness as a number during a season. You see what a coach sees: mo
 - **Fitness and fatigue:** both rise with training. About a third of fatigue clears each week, while fitness lasts for weeks. Form is the difference, which is why a taper of two to four weeks works.
 - **Supercompensation:** work is banked first and turns into fitness later, more slowly when you are tired.
 - **Accommodation:** repeating the same week pays less each time.
+- **What hurts:** threshold and VO2 max weeks cost the most, sprint weeks the least. Lifting wears down distance swimmers more than sprinters.
 - **Interference:** heavy endurance work blunts speed work.
 - **Reversibility:** neglected qualities fade.
 - **Overreaching:** stay too tired and you get sick.

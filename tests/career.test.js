@@ -80,3 +80,11 @@ test('the verdict names the right reason', () => {
   const ill = make(); for (let w = 1; w <= 25; w++) { if (w > 23) C.rest(ill); else C.trainWeek(ill, build(w), 1); C.settle(ill, w, w > 23 ? 'Sick' : 'Race pace, normal'); } assert.match(C.verdict(ill, 25).why, /[Ss]ick in weeks 24 and 25/);
   const rested = go(w => (w > 12 ? plan('pace', 'taper', 'off') : build(w))); assert.equal(rested.word, 'Lost fitness'); assert.match(rested.why, /too long/);
 });
+
+test('threshold and VO2 hurt most, and sprinters can carry the lifting', () => {
+  const cost = (fiber, ...p) => { const c = make(fiber); C.trainWeek(c, plan(...p), 1); return c.fatigue - 12; }, all = Object.keys(C.WORK).sort((a, b) => cost('combo', b, 'normal', 'off') - cost('combo', a, 'normal', 'off'));
+  assert.deepEqual(all.slice(0, 2), ['vo2', 'threshold']);
+  assert.ok(cost('fast', 'sprint', 'normal', 'heavy') < cost('slow', 'threshold', 'normal', 'off') * .75);
+  const lift = f => cost(f, 'sprint', 'normal', 'heavy') - cost(f, 'sprint', 'normal', 'off'); assert.ok(lift('fast') < lift('combo') && lift('combo') < lift('slow'));
+  const c = make(); C.trainWeek(c, plan('vo2'), 1); assert.ok(c.load.grind > c.load.lift);
+});

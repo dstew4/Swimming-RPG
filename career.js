@@ -12,13 +12,16 @@ const WORK = {
   base: { name: 'Aerobic base', note: 'Long repeats, short rest. Build the engine', gain: { endurance: .85, technique: .15 }, pace: { mid: 5, dist: 13 }, load: 1, sets: [
     '3 x (8 x 100) on 1:15, 1:10, 1:05 by round', '10 x 200 on 2:20, descend 1 to 5 twice', '5 x 500 on 5:40, negative split each one', '6 x 400 pull on 4:30, buoy and paddles, breathe every 5',
     '4 x 400 IM on 5:00, then 8 x 50 choice on :50', '3,000 straight, build by 1,000', '20 x 150 on 1:50, last 50 of each stroke'] },
-  threshold: { name: 'Threshold', note: 'Best average on tight send-offs', gain: { endurance: .75, speed: .12 }, pace: { mid: 12, dist: 12 }, load: 1.12, sets: [
+  threshold: { name: 'Threshold', note: 'Best average on tight send-offs', gain: { endurance: .75, speed: .12 }, pace: { mid: 12, dist: 12 }, load: 1.4, grind: true, sets: [
     '30 x 100 on 1:10, best average', '3 x (5 x 200) on 2:10, one minute between rounds', '6 x 300 on 3:20, descend 1 to 3 and 4 to 6', 'T-30: swim 30 minutes for distance',
     '4 x (4 x 150) on 1:40, hold 500 pace plus 3', '12 x 200 on 2:15, odds free, evens stroke', '5 x (4 x 100) on 1:05, 100 easy between'] },
-  pace: { name: 'Race pace', note: 'Goal speed with enough rest to hold it', gain: { speed: .4, endurance: .38, technique: .1 }, pace: { sprint: 9, mid: 18, dist: 5 }, load: 1.08, sets: [
+  vo2: { name: 'VO2 max', note: 'Hard 100s to 300s at max heart rate. The worst week there is', gain: { endurance: .85, speed: .22 }, pace: { mid: 17, dist: 8 }, load: 1.55, grind: true, sets: [
+    '12 x 100 on 2:00, best average', '3 x (4 x 100) on 1:30 at 400 pace, 200 easy between', '6 x 200 on 4:00, best average', '5 x 300 on 5:00, all at max heart rate',
+    '4 x (4 x 75) on 1:15 at 200 pace plus 1', '16 x 100 on 1:45, odds hard, evens harder', '2 x (6 x 100) on 1:40, descend to all out'] },
+  pace: { name: 'Race pace', note: 'Goal speed with enough rest to hold it', gain: { speed: .4, endurance: .38, technique: .1 }, pace: { sprint: 9, mid: 18, dist: 5 }, load: 1.1, sets: [
     '30 x 50 on 1:00 at 200 pace', '4 x (4 x 50) on :50 at 200 pace, 200 easy between', '3 broken 200s from the block, 10 seconds at each 50', '20 x 100 on 1:20 at 500 pace',
     '3 x (6 x 75) on 1:15, last 25 at 100 pace', '24 x 25 on :35 at 100 pace. Miss two and get out', '6 x 100 from the block on 8:00, all out'] },
-  sprint: { name: 'Speed and power', note: 'Short, fast, fully rested', gain: { speed: .75, walls: .2 }, pace: { sprint: 20, mid: 3 }, load: .95, sets: [
+  sprint: { name: 'Speed and power', note: 'Short, fast, fully rested', gain: { speed: .75, walls: .2 }, pace: { sprint: 20, mid: 3 }, load: .72, sets: [
     '16 x 25 from the block on 2:00, all out', '12 x 25 on the power tower on 2:00', '8 x 50 from the block on 5:00, fastest average', '10 x 15 m against the cord, then 10 x 25 overspeed',
     '3 x (4 x 25) at 100 pace on :30, 300 easy between', '6 x (15 m blast, 35 easy) on 1:30, parachute', '4 broken 100s, 10 seconds at each 25'] },
   skills: { name: 'Technique and walls', note: 'Drill, underwaters, starts, turns, exchanges', gain: { technique: .62, walls: .6 }, pace: { sprint: 5, mid: 4 }, load: .62, sets: [
@@ -35,8 +38,10 @@ const VOLUME = {
 const LIFT = {
   off:      { name: 'No lifting', gain: {}, cost: 0 },
   maintain: { name: 'Two lifts', gain: { speed: .1, walls: .06 }, cost: 2 },
-  heavy:    { name: 'Heavy lifting', gain: { speed: .28, walls: .16 }, cost: 6 },
+  heavy:    { name: 'Heavy lifting', gain: { speed: .32, walls: .18 }, cost: 4.5 },
 };
+/* Sprinters are built for the weight room. Distance swimmers feel it for days. */
+const LIFT_COST = { fast: .6, combo: 1, slow: 1.4 };
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 /* The week as posted on the board. The same week always reads the same; next week rotates the sets. */
 function board(plan, week, meet, group) {
@@ -44,7 +49,7 @@ function board(plan, week, meet, group) {
   const lift = { off: '', maintain: 'Mon Fri', heavy: 'Mon Wed Fri' }[plan.lift];
   const sharp = ['1,500 easy, 8 x 25 build on :40', '4 x 50 at race pace on 3:00', '1,200 easy, 6 x 15 m from the block', 'Broken 100 at goal pace, long warm-down', 'Warm-up as on meet day, 2 x 25 fast'];
   const rows = DAYS.map((day, i) => {
-    let set = v === 'taper' ? sharp[i % 5] : i === 2 && plan.work !== 'skills' ? at('skills', 0) : i === 4 && (plan.work === 'base' || plan.work === 'threshold') ? at('sprint', 1) : main(i > 2 ? i - 1 : i);
+    let set = v === 'taper' ? sharp[i % 5] : i === 2 && plan.work !== 'skills' ? at('skills', 0) : i === 4 && (plan.work === 'base' || WORK[plan.work].grind) ? at('sprint', 1) : main(i > 2 ? i - 1 : i);
     if (i === 5) set = meet ? 'Meet' : v === 'taper' ? 'Off' : v === 'easy' ? 'Off' : main(4);
     return { day, set, lift: lift.includes(day), am: v === 'heavy' && i % 2 === 0 ? 'Morning: 3,500 aerobic' : v === 'normal' && i === 1 ? 'Morning: 3,000 kick and pull' : '' };
   });
@@ -150,7 +155,7 @@ function trainWeek(c, plan, care, extra) {
   for (const k in got) c.pending[k] += got[k];
   for (const k in raw) { c.recent[k] += raw[k]; if (raw[k] >= .1) c.idle[k] = 0; }
   for (const z in w.pace) c.pace[z] = Math.min(100, c.pace[z] + w.pace[z] * v.pace * x.gain);
-  const tough = x.cost * (has(c, 'iron') ? .85 : 1); tire(c, v.cost * w.load * tough, 'swim'); tire(c, l.cost * tough, 'lift');
+  const tough = x.cost * (has(c, 'iron') ? .85 : 1); tire(c, v.cost * w.load * tough, w.grind ? 'grind' : 'swim'); tire(c, l.cost * LIFT_COST[c.fiber] * tough, 'lift');
   addXp(c, 6);
   return got;
 }
@@ -158,7 +163,7 @@ function trainWeek(c, plan, care, extra) {
 function tire(c, n, from) {
   if (!c.load) c.load = { swim: c.fatigue, lift: 0, race: 0, life: 0 };   // saves from before this was tracked
   const old = c.fatigue; c.fatigue = clamp(old + n, 0, 100);
-  if (n > 0) c.load[from] += c.fatigue - old; else for (const k in c.load) c.load[k] *= old ? c.fatigue / old : 0;
+  if (n > 0) c.load[from] = (c.load[from] || 0) + c.fatigue - old; else for (const k in c.load) c.load[k] *= old ? c.fatigue / old : 0;
 }
 function rest(c) { tire(c, -6); }
 /* Sunday: absorb, recover, lose what was neglected. Returns whether they come down sick. */
@@ -225,7 +230,7 @@ function kind(c) {
   const i = ['fast', 'combo', 'slow'].indexOf(c.fiber), lead = c.specialty === 'Freestyle' ? ['Sprint', 'Middle-distance', 'Distance'] : c.specialty === 'Individual Medley' ? ['200', '200 and 400', '400'] : ['100', '100 and 200', '200'];
   return lead[i] + ' ' + NOUN[c.specialty];
 }
-const RESPONDS = { fast: 'Speed work pays off quickest. Endurance comes slowly.', combo: 'Responds a little better than most to both speed and endurance work.', slow: 'Endurance work pays off quickest. Speed comes slowly.' };
+const RESPONDS = { fast: 'Speed work pays off quickest and heavy lifting barely dents them. Endurance comes slowly.', combo: 'Responds a little better than most to both speed and endurance work.', slow: 'Endurance work pays off quickest. Speed comes slowly, and heavy lifting wears them down.' };
 /* Best and worst quality next to their teammates, without the numbers. A whole team gets fit together, so raw values would make everyone sound alike. */
 function shape(c, team) { const d = k => c.stats[k] - team.reduce((a, x) => a + x.stats[k], 0) / team.length, s = STATS.slice().sort((a, b) => d(b) - d(a)); return { best: s[0], worst: s[3], even: d(s[0]) - d(s[3]) < .5 }; }
 /* Shares of the fatigue they carry, largest first. */
@@ -241,7 +246,7 @@ function verdict(c, end) {
   if (at.fat > 28 || (peak.form - at.form > 1.5 && extra >= lostFit)) {
     const why = [`${down} before the meet${taper ? ' was not enough' : ''}.`];
     if (heavy.length) why.push(`Heavy yardage in ${weeks(heavy)} was still in their legs.`);
-    if (src) why.push({ lift: 'A lot of it was the weight room.', race: 'A lot of it was racing.', life: 'A lot of it came from outside the pool.' }[src[0]]);
+    if (src) why.push({ grind: 'Most of it was threshold and VO2 work.', lift: 'A lot of it was the weight room.', race: 'A lot of it was racing.', life: 'A lot of it came from outside the pool.' }[src[0]]);
     return { on: false, word: 'Too tired', week: peak.week, why: why.join(' ') };
   }
   if (peak.form - at.form > 1.5 || (taper > 4 && lostFit > 2)) return { on: false, word: 'Lost fitness', week: peak.week, why: `${sick.length ? `Sick in ${weeks(sick)}. ` : ''}${taper > 3 ? `${down} was too long a rest.` : 'The work stopped building them.'} Fitness was best in week ${top.week}.` };

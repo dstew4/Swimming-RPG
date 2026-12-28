@@ -108,7 +108,9 @@ function suggest(t, g) {
   if (w <= 4) return { work: g === 'sprint' ? 'skills' : 'base', volume: 'normal', lift: 'maintain' };
   if (w === 17 || w === 18) return { work: g === 'sprint' ? 'pace' : 'threshold', volume: 'heavy', lift: 'maintain' };
   if (w % 4 === 0) return { work: 'skills', volume: 'easy', lift: 'maintain' };
-  return { work: w % 3 === 0 && g !== 'all' ? 'mix' : own, volume: 'normal', lift: 'maintain' };
+  /* Never two threshold or VO2 weeks in a row. */
+  const work = { all: ['mix', 'pace', 'threshold'], sprint: ['sprint', 'pace', 'sprint'], mid: ['pace', 'vo2', 'base'], dist: ['base', 'threshold', 'pace'] }[g][w % 3];
+  return { work, volume: 'normal', lift: g === 'sprint' ? 'heavy' : g === 'dist' ? 'off' : 'maintain' };
 }
 /* Train Monday to Friday, then race on Saturday if there is a meet. */
 function runWeek(t) {

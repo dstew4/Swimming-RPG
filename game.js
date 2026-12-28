@@ -180,7 +180,7 @@ const GROUP = Object.fromEntries(T.GROUPS), first = c => esc(c.name.split(' ')[0
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dates = (t, w) => { const a = T.monday(t.season, w), b = new Date(+a + 5 * 864e5), m = d => MONTH[d.getUTCMonth()]; return `${m(a)} ${a.getUTCDate()} to ${m(a) === m(b) ? '' : m(b) + ' '}${b.getUTCDate()}`; };
 const evById = S.evById;
-const QUALITY = { speed: 'speed', endurance: 'endurance', technique: 'technique', walls: 'starts and turns' }, LOAD = { swim: 'Swimming', lift: 'Lifting', race: 'Racing', life: 'Life outside' };
+const QUALITY = { speed: 'speed', endurance: 'endurance', technique: 'technique', walls: 'starts and turns' }, LOAD = { swim: 'Other swimming', grind: 'Threshold, VO2', lift: 'Lifting', race: 'Racing', life: 'Life outside' };
 const shape = c => { const s = C.shape(c, save.team.roster); return s.even ? 'All-rounder for this team' : `Next to teammates: ahead on ${QUALITY[s.best]}, behind on ${QUALITY[s.worst]}`; };
 const short = e => e.dist + ' ' + SHORT[e.stroke].toLowerCase().replace('im', 'IM');
 const wrongGroup = (t, c) => t.split && Math.abs(C.ZONES.indexOf(c.group) - C.ZONES.indexOf(C.AIM[c.fiber])) > 1;
@@ -189,7 +189,7 @@ const verdictTag = v => `<em class="${v.on ? 'good' : 'bad'}">${v.word}</em>`;
 function tiredWhy(t, c) {
   const why = C.causes(c.load), live = t.roster.filter(x => T.active(t, x)), mean = live.reduce((a, x) => a + x.fatigue, 0) / Math.max(1, live.length), d = c.fatigue - mean;
   const than = d > 5 ? 'More tired than most of the team.' : d < -5 ? 'Fresher than most of the team.' : 'About as tired as the rest of the team.';
-  return `<p>${than} Everyone clears about a third of their fatigue a week${c.perks.includes('healer') ? ', and Good sleeper clears a little more' : ''}. What differs is how much goes in${c.perks.includes('iron') ? '. Iron shoulders takes 15% off practice' : ''}.</p>${why.map(([k, v]) => `<div class="stat" style="grid-template-columns:104px 1fr 48px"><span>${LOAD[k]}</span><div class="bar"><i style="width:${v * 100}%"></i></div><b>${Math.round(v * 100)}%</b></div>`).join('')}`;
+  return `<p>${than} Everyone clears about a third of their fatigue a week${c.perks.includes('healer') ? ', and Good sleeper clears a little more' : ''}. What differs is how much goes in${c.perks.includes('iron') ? '. Iron shoulders takes 15% off practice' : ''}.</p>${why.map(([k, v]) => `<div class="stat" style="grid-template-columns:116px 1fr 48px"><span>${LOAD[k]}</span><div class="bar"><i style="width:${v * 100}%"></i></div><b>${Math.round(v * 100)}%</b></div>`).join('')}`;
 }
 
 function home() {
@@ -206,6 +206,7 @@ function help(back) {
     <h3>The season</h3><p>Twenty-nine weeks, from Labor Day to late March. Six dual meets, a midseason invitational before Thanksgiving, conference in February, then nationals for anyone who makes a cut. Expect slow swims in the fall. Everyone is tired.</p>
     <h3>Training</h3><p>Each week, choose what the team works on, how much they swim and how much they lift. Keep everyone together, or split into sprint, middle distance and distance groups with their own weeks. Groups get work that suits them, but you can only stand on deck with one, and that group gets a little more from you and is the only one timed.</p>
     <p>Bodies adapt to the pace they train. Work counts only once they recover from it. The same week over and over stops working. About a third of fatigue clears each week, so a real taper takes two or three. Stay buried too long and people get sick.</p>
+    <p>Threshold and VO2 max weeks hurt the most, whatever the group. They build the engine, but stack them and nobody has legs. Sprint weeks cost far less, which is why sprinters can lift heavy three days a week.</p>
     <p>Nobody recovers faster by nature. Some swimmers look worse because their group swam more, they lifted more, or they raced more. Tap a name to see where the fatigue came from.</p>
     <h3>Dual meets</h3><p>Fourteen events. Places score 9, 4, 3, 2, 1, and relays score 11 and 4. Three entries per event, three individual events per swimmer.</p>
     <h3>Championships</h3><p>Prelims, then an A final and a B final. The top 16 score, from 20 points down to 1, and relays count double. The assistant fills in a lineup and you can change it.</p>
