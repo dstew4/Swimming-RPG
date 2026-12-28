@@ -8,7 +8,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 /* par: the time the best possible swimmer with perfect execution just beats (seconds).
    lengths: how many lengths you actually swim. mult: real lengths each one stands for.
    rate: how much faster than real life the race plays. */
-const EVENTS = [
+const LONG = [
   { id: 'free50',    stroke: 'Freestyle',         dist: 50,   par: 20.9,  lengths: 1,  mult: 1, rate: 1.15 },
   { id: 'free100',   stroke: 'Freestyle',         dist: 100,  par: 46.4,  lengths: 2,  mult: 1, rate: 1.5 },
   { id: 'free200',   stroke: 'Freestyle',         dist: 200,  par: 102.0, lengths: 4,  mult: 1, rate: 2 },
@@ -24,9 +24,37 @@ const EVENTS = [
   { id: 'im200',     stroke: 'Individual Medley', dist: 200,  par: 112.7, lengths: 4,  mult: 1, rate: 2 },
   { id: 'im400',     stroke: 'Individual Medley', dist: 400,  par: 242.5, lengths: 4,  mult: 2, rate: 2 },
 ];
+/* College events: 25-yard pool. slot pairs each one with its long course counterpart. */
+const SHORT = [
+  { slot: 'free50',    stroke: 'Freestyle',         dist: 50,   par: 17.6,  lengths: 2,  mult: 1, rate: 1.15 },
+  { slot: 'free100',   stroke: 'Freestyle',         dist: 100,  par: 39.8,  lengths: 4,  mult: 1, rate: 1.4 },
+  { slot: 'free200',   stroke: 'Freestyle',         dist: 200,  par: 88.3,  lengths: 8,  mult: 1, rate: 1.7 },
+  { slot: 'free400',   stroke: 'Freestyle',         dist: 500,  par: 242.3, lengths: 10, mult: 2, rate: 1.9 },
+  { slot: 'free800',   stroke: 'Freestyle',         dist: 1000, par: 513.0, lengths: 10, mult: 4, rate: 1.9 },
+  { slot: 'free1500',  stroke: 'Freestyle',         dist: 1650, par: 852.0, lengths: 11, mult: 6, rate: 1.9 },
+  { slot: 'fly100',    stroke: 'Butterfly',         dist: 100,  par: 42.8,  lengths: 4,  mult: 1, rate: 1.4 },
+  { slot: 'fly200',    stroke: 'Butterfly',         dist: 200,  par: 96.4,  lengths: 8,  mult: 1, rate: 1.7 },
+  { slot: 'back100',   stroke: 'Backstroke',        dist: 100,  par: 43.3,  lengths: 4,  mult: 1, rate: 1.4 },
+  { slot: 'back200',   stroke: 'Backstroke',        dist: 200,  par: 94.2,  lengths: 8,  mult: 1, rate: 1.7 },
+  { slot: 'breast100', stroke: 'Breaststroke',      dist: 100,  par: 49.5,  lengths: 4,  mult: 1, rate: 1.5 },
+  { slot: 'breast200', stroke: 'Breaststroke',      dist: 200,  par: 106.3, lengths: 8,  mult: 1, rate: 1.8 },
+  { slot: 'im200',     stroke: 'Individual Medley', dist: 200,  par: 96.3,  lengths: 8,  mult: 1, rate: 1.7 },
+  { slot: 'im400',     stroke: 'Individual Medley', dist: 400,  par: 208.8, lengths: 8,  mult: 2, rate: 1.7 },
+];
+/* pool is always metres, which is what the engine and the 3D scene work in. */
+const COURSES = {
+  short: { name: '25-yard pool', unit: 'yd', pool: 22.86 },
+  long:  { name: '50 m pool',    unit: 'm',  pool: 50 },
+};
+const EVENTS = LONG.map(e => Object.assign({ slot: e.id, course: 'long' }, e))
+  .concat(SHORT.map(e => Object.assign({ id: 'scy-' + e.slot, course: 'short' }, e)));
+EVENTS.forEach(e => { e.pool = COURSES[e.course].pool; e.unit = COURSES[e.course].unit; });
+const eventsAt = level => EVENTS.filter(e => e.course === LEVELS[level].course);
+const eventAt = (slot, level) => eventsAt(level).find(e => e.slot === slot);
 const STROKES = ['Freestyle', 'Butterfly', 'Backstroke', 'Breaststroke', 'Individual Medley'];
 const IM_ORDER = ['Butterfly', 'Backstroke', 'Breaststroke', 'Freestyle'];
 const IM_SPEED = [1.07, 0.98, 0.87, 1.10];
+const imLeg = (ev, lap) => Math.floor(lap * 4 / ev.lengths);
 
 const GEARS = ['Easy', 'Cruise', 'Race', 'Sprint'];
 const GEAR_SPEED = [0.93, 0.965, 1.0, 1.04];
@@ -38,19 +66,21 @@ const TEMPO = {
   Butterfly: [1.08, 0.95, 0.83, 0.73],
   Breaststroke: [1.2, 1.06, 0.93, 0.82],
 };
-const SPEED_WEIGHT = { 50: 0.9, 100: 0.75, 200: 0.5, 400: 0.3, 800: 0.15, 1500: 0.05 };
+const SPEED_WEIGHT = { 50: 0.9, 100: 0.75, 200: 0.5, 400: 0.3, 500: 0.27, 800: 0.15, 1000: 0.12, 1500: 0.05, 1650: 0.05 };
 const TANK_SCALE = { 50: 0.62, 100: 0.84 };
 const WALL_IDEAL = 0.30;   // ideal real seconds before the wall to hit a turn or finish
 const AIR = 3.2;           // metres of dive before entry
 const LIMIT = 15;          // surfacing rule
 
-/* Fastest and slowest rival as a multiple of par. */
+/* Fastest and slowest rival as a multiple of par. College is raced in yards, internationals long course.
+   about: who you are racing, shown to the player. */
 const LEVELS = {
-  dual:       { name: 'Dual meet',                fast: 1.105, slow: 1.20 },
-  conference: { name: 'Conference Championships', fast: 1.064, slow: 1.14 },
-  nationals:  { name: 'National Championships',   fast: 1.040, slow: 1.095 },
-  worlds:     { name: 'World Championships',      fast: 1.022, slow: 1.065 },
-  games:      { name: 'The Games',                fast: 1.010, slow: 1.045 },
+  dual:       { name: 'College Dual Meet',                course: 'short', fast: 1.105, slow: 1.20,  about: 'College: your team against one other school.' },
+  conference: { name: 'College Conference Championships', course: 'short', fast: 1.064, slow: 1.14,  about: 'College: the best from every school in a strong conference.' },
+  nationals:  { name: 'College National Championships',   course: 'short', fast: 1.040, slow: 1.095, about: 'College: the best in the country.' },
+  tuneup:     { name: 'Long Course Tune-up Meet',         course: 'long',  fast: 1.105, slow: 1.20,  about: 'Long course: an early-season meet.' },
+  worlds:     { name: 'World Championships',              course: 'long',  fast: 1.022, slow: 1.065, about: 'International: the best from every country.' },
+  games:      { name: 'The Games',                        course: 'long',  fast: 1.010, slow: 1.045, about: 'International: the biggest final in the sport, close to world-record pace.' },
 };
 const TIERS = ['conference', 'nationals', 'worlds', 'games'];
 const RIVALS = ['K. Okafor', 'M. Lindqvist', 'T. Baptiste', 'J. Moreau', 'R. Tanaka', 'D. Whitlock', 'A. Ferreira',
@@ -69,7 +99,7 @@ class Race {
     this.stats = o.stats; this.specialty = o.specialty; this.fatigue = o.fatigue || 0;
     this.perks = o.perks || []; this.confidence = o.confidence ?? 50;
     const ev = this.ev;
-    this.total = ev.lengths * 50;
+    this.pool = ev.pool; this.total = ev.lengths * ev.pool;
     const k = o.k || calibration(ev);
     this.V = k * this.total / (ev.par / ev.mult)
       * (0.90 + 0.01 * rating(this.stats, ev, this.specialty)) * (1 - 0.045 * this.fatigue / 100) * (1 + 0.02 * ((o.pace ?? 40) - 40) / 100);
@@ -86,21 +116,22 @@ class Race {
     this.rivals = o.level ? makeRivals(this.ev, LEVELS[o.level], o.nemesis) : [];
   }
   has(perk) { return this.perks.includes(perk); }
-  get lap() { return Math.min(this.ev.lengths - 1, Math.floor(this.d / 50)); }
-  get x() { return this.d - this.lap * 50; }
-  get remaining() { return 50 - this.x; }
+  get lap() { return Math.min(this.ev.lengths - 1, Math.floor(this.d / this.pool + 1e-9)); }
+  get x() { return this.d - this.lap * this.pool; }
+  get remaining() { return this.pool - this.x; }
   get lastLap() { return this.lap === this.ev.lengths - 1; }
-  strokeAt(lap) { return this.ev.stroke === 'Individual Medley' ? IM_ORDER[lap] : this.ev.stroke; }
+  strokeAt(lap) { return this.ev.stroke === 'Individual Medley' ? IM_ORDER[imLeg(this.ev, lap)] : this.ev.stroke; }
   get stroke() { return this.strokeAt(this.lap); }
   get alternating() { return this.stroke === 'Freestyle' || this.stroke === 'Backstroke'; }
   get nextSide() { return this.lastSide === 'L' ? 'R' : 'L'; }
   get tempo() { return TEMPO[this.stroke][this.gear]; }
   get clock() { return (this.finish ?? this.t) * this.ev.mult; }
-  get base() { return this.V * (this.ev.stroke === 'Individual Medley' ? IM_SPEED[this.lap] : 1); }
+  get base() { return this.V * (this.ev.stroke === 'Individual Medley' ? IM_SPEED[imLeg(this.ev, this.lap)] : 1); }
   /* Half-width of the good zone as a share of the stroke; shrinks when the tank runs low. */
   get window() { return (0.17 + 0.011 * this.stats.technique) * (0.92 + 0.16 * this.confidence / 100)
     * (this.has('metronome') ? 1.15 : 1) * (this.energy < 0.2 ? 0.65 + 1.75 * this.energy : 1); }
-  get kickSpeed() { return this.base * (0.86 + 0.014 * this.stats.walls + (this.has('kick') ? 0.03 : 0)); }
+  /* Yards races have twice the push-offs, so each point of walls skill counts for less on each one. */
+  get kickSpeed() { return this.base * (1 - (this.ev.course === 'short' ? 0.006 : 0.014) * (10 - this.stats.walls) + (this.has('kick') ? 0.03 : 0)); }
   get timeToWall() { return this.remaining / Math.max(0.3, this.v * this.ev.rate); }
   get swimSpeed() {
     const fade = 1 - 0.22 * clamp((0.15 - this.energy) / 0.15, 0, 1);
@@ -183,7 +214,7 @@ class Race {
       this.v += (target - this.v) * (1 - Math.exp(-3.2 * dt));
       this.useEnergy(GEAR_COST[this.gear] * (this.lastLap && this.has('closer') ? 0.85 : 1), dt);
     }
-    const edge = (lap + 1) * 50, next = this.d + this.v * dt;
+    const edge = (lap + 1) * this.pool, next = this.d + this.v * dt;
     if (next < edge) { this.d = next; return; }
     const at = this.t - (next - edge) / this.v;     // exact touch time, not the frame's
     this.splits.push(at);
@@ -219,11 +250,11 @@ class Race {
 /* A rival is a finish time plus a pacing style, so results never depend on frame rate. */
 class Rival {
   constructor(ev, time, lane, name) {
-    this.time = time / ev.mult; this.lane = lane; this.name = name;
+    this.pool = ev.pool; this.time = time / ev.mult; this.lane = lane; this.name = name;
     this.reaction = rand(0.61, 0.76); this.under = rand(8.5, 13); this.offset = Math.random();
     const style = rand(-0.03, 0.05), n = ev.lengths, w = [];
     for (let i = 0; i < n; i++) {
-      let s = ev.stroke === 'Individual Medley' ? 1 / IM_SPEED[i] : 1;
+      let s = ev.stroke === 'Individual Medley' ? 1 / IM_SPEED[imLeg(ev, i)] : 1;
       if (n > 1) s *= 1 + style * (i / (n - 1) - 0.5);
       if (i === 0 && n > 1) s *= 0.95;
       w.push(s);
@@ -236,10 +267,10 @@ class Rival {
   distance(t) {
     const m = this.marks, n = m.length - 1;
     if (t <= m[0]) return 0;
-    if (t >= m[n]) return n * 50;
+    if (t >= m[n]) return n * this.pool;
     let i = 0; while (t >= m[i + 1]) i++;
     const f = (t - m[i]) / (m[i + 1] - m[i]), b = i === 0 ? 0.24 : 0.15;
-    return (i + f + b * f * (1 - f) * (1 - f)) * 50;
+    return (i + f + b * f * (1 - f) * (1 - f)) * this.pool;
   }
 }
 function makeRivals(ev, level, nemesis) {
@@ -293,7 +324,7 @@ function formatTime(s) {
   return m ? m + ':' + sec.padStart(5, '0') : sec;
 }
 
-const api = { EVENTS, STROKES, GEARS, LEVELS, TIERS, RIVALS, WALL_IDEAL, AIR, LIMIT, MAX_STATS,
+const api = { EVENTS, COURSES, eventsAt, eventAt, STROKES, GEARS, LEVELS, TIERS, RIVALS, WALL_IDEAL, AIR, LIMIT, MAX_STATS,
   Race, Rival, simulate, autopilot, calibration, formatTime, clamp, rand };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sim = api;
 })(typeof self !== 'undefined' ? self : this);

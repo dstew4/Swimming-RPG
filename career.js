@@ -104,7 +104,8 @@ function upgrade(c) {
     pending: { speed: 0, endurance: 0, technique: 0, walls: 0 }, recent: { speed: 0, endurance: 0, technique: 0, walls: 0 }, idle: { speed: 0, endurance: 0, technique: 0, walls: 0 },
     pace: { sprint: 35, mid: 35, dist: 35 }, rival: S.RIVALS[Math.floor(Math.random() * S.RIVALS.length)], h2h: [0, 0] };
   for (const k in base) if (c[k] === undefined) c[k] = base[k];
-  c.v = 3; if (!c.offer) deal(c); if (!c.log.length) record(c); if (!c.signs) morning(c);
+  if (!(c.v >= 4)) c.watch = {};   // older saves timed college practice in metres
+  c.v = 4; if (!c.offer) deal(c); if (!c.log.length) record(c); if (!c.signs) morning(c);
   if (!c.from) c.from = Object.assign({}, c.stats);
   return c;
 }
@@ -131,8 +132,11 @@ function deal(c) {
 const FADE = 0.80, ABSORB = 0.46;
 const RESIDUAL = { speed: [3, .05], walls: [4, .035], endurance: [5, .035], technique: [8, .015] };   // [days of grace, loss per day]
 const ZONES = ['sprint', 'mid', 'dist'];
-const ZONE_NAME = { sprint: '50 to 100', mid: '200 to 400', dist: '800 to 1500' };
-const zoneOf = dist => (dist <= 100 ? 'sprint' : dist <= 400 ? 'mid' : 'dist');
+const ZONE_NAME = { long: { sprint: '50 to 100', mid: '200 to 400', dist: '800 to 1500' }, short: { sprint: '50 to 100', mid: '200 to 500', dist: '1000 to 1650' } };
+/* College seasons are swum in yards; Worlds and The Games are long course seasons. */
+const courseOf = c => S.LEVELS[S.TIERS[c.tier]].course;
+const raceDay = c => (courseOf(c) === 'short' ? 'dual' : 'tuneup');
+const zoneOf = dist => (dist <= 100 ? 'sprint' : dist <= 500 ? 'mid' : 'dist');
 
 function gains(c, set) {
   const out = {};
@@ -184,14 +188,14 @@ function morning(c) {
 function watch(c, type) {
   if (type === 'rest' || type === 'dryland') return null;
   const s = c.stats, fast = type !== 'endurance' && type !== 'technique', kind = fast ? 'Fast 25' : 'Cruise 100';
-  const time = fast ? 12.3 - 0.15 * s.speed - 0.06 * s.walls + 0.007 * c.fatigue + rand(-0.07, 0.07)
-    : 73 - 1.1 * s.endurance - 0.5 * s.technique + 0.055 * c.fatigue + rand(-0.6, 0.6);
+  const time = (courseOf(c) === 'short' ? 0.9 : 1) * (fast ? 12.3 - 0.15 * s.speed - 0.06 * s.walls + 0.007 * c.fatigue + rand(-0.07, 0.07)
+    : 73 - 1.1 * s.endurance - 0.5 * s.technique + 0.055 * c.fatigue + rand(-0.6, 0.6));
   const last = c.watch[kind]; c.watch[kind] = time;
   return { kind, time, diff: last === undefined ? null : time - last };
 }
 const EFFORT = [[0, 'Recovery'], [5, 'Easy'], [11, 'Moderate'], [16, 'Hard'], [26, 'Very hard'], [99, 'Brutal']];
 const effort = set => EFFORT.find(x => set.fatigue <= x[0])[1];
-const target = set => { const z = ZONES.filter(k => set.pace && set.pace[k] >= 14); return z.length === 1 ? ZONE_NAME[z[0]] + ' m' : z.length ? z.length === 3 ? 'every distance' : ZONE_NAME[z[0]].split(' ')[0] + ' to ' + ZONE_NAME[z[1]].split(' ').pop() + ' m' : ''; };
+const target = (set, course) => { const names = ZONE_NAME[course], unit = ' ' + S.COURSES[course].unit; const z = ZONES.filter(k => set.pace && set.pace[k] >= 14); return z.length === 1 ? names[z[0]] + unit : z.length ? z.length === 3 ? 'every distance' : names[z[0]].split(' ')[0] + ' to ' + names[z[1]].split(' ').pop() + unit : ''; };
 
 function apply(c, e) {
   for (const k in e) {
@@ -222,7 +226,7 @@ const gainsOnly = e => { const o = {}; STATS.forEach(k => { if (e[k]) o[k] = e[k
 function dualMeet(c, ev) {
   const e = { speed: .15, endurance: .15, technique: .15, walls: .15 };
   STATS.forEach(k => { e[k] = Math.max(0, Math.min(e[k], 10 - c.stats[k] - c.pending[k])); });
-  stimulate(c, e, { speed: .2, endurance: .2, technique: .1, walls: .2 }, { [zoneOf(ev.dist)]: 30 }); apply(c, { fatigue: 12 }); c.today = { name: 'Dual meet', gains: e }; c.phase = 'dinner';
+  stimulate(c, e, { speed: .2, endurance: .2, technique: .1, walls: .2 }, { [zoneOf(ev.dist)]: 30 }); apply(c, { fatigue: 12 }); c.today = { name: S.LEVELS[raceDay(c)].name, gains: e }; c.phase = 'dinner';
 }
 
 /* The same dinner three nights running only half works. */
@@ -260,7 +264,7 @@ function afterRace(c, race, level) {
   const rows = race.results(), me = rows.find(r => r.you), them = rows.find(r => r.nemesis), id = race.ev.id, before = c.level;
   const pb = !race.dq && (!c.best[id] || me.time < c.best[id]); if (pb) c.best[id] = me.time;
   const beat = !!them && !race.dq && me.time < them.time; if (them) c.h2h[beat ? 0 : 1]++;
-  const big = level === 'dual' ? 1 : 1.6;
+  const big = level === 'dual' || level === 'tuneup' ? 1 : 1.6;
   let xp = race.dq ? 5 : Math.round(([45, 34, 26][me.place - 1] || 16) * big) + (pb ? 8 : 0) + (beat ? 8 : 0);
   const conf = race.dq ? -10 : me.place === 1 ? 9 : me.place <= 3 ? 5 : pb ? 2 : me.place > 5 ? -5 : 0;
   xp = addXp(c, xp); apply(c, { conf });
@@ -286,6 +290,6 @@ function nextSeason(c, won) {
 
 const api = { DAYS, STATS, SETS, REST, MEALS, PERKS, STORY, TITLES, setById, newCareer, upgrade, preview, practice, dualMeet, mealEffect, bored, dinner, choose,
   raceOptions, afterRace, perkOffer, takePerk, nextSeason, xpNeeded, title, addXp,
-  ZONES, zoneOf, curve, night, effort, target };
+  ZONES, ZONE_NAME, zoneOf, courseOf, raceDay, curve, night, effort, target };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Career = api;
 })(typeof self !== 'undefined' ? self : this);

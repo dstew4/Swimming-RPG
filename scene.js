@@ -142,7 +142,8 @@ class World {
     this.scene.add(new T.HemisphereLight(0xffffff, 0x4bb8d0, 2.1));
     const sun = new T.DirectionalLight(0xfff4e0, 2.2); sun.position.set(12, 30, 16); this.scene.add(sun);
     this.time = { value: 0 }; this.hype = { value: .2 }; this.view = 'tv'; this.shake = 0;
-    this.buildPool(); this.buildWater(); this.buildLanes(); this.buildArena(); this.buildSplash();
+    this.len = { value: 50 }; this.sets = { 50: new T.Group(), 22.86: new T.Group() }; for (const k in this.sets) this.scene.add(this.sets[k]);
+    this.buildPool(); this.buildWater(); this.buildLanes(50); this.buildLanes(22.86); this.buildPace(); this.buildBulkhead(); this.buildArena(); this.setPool(22.86); this.buildSplash();
     this.swimmers = [];
     for (let lane = 1; lane <= 8; lane++) {
       const s = new Swimmer({ skin: 0x8d5a3b, cap: 0xffffff, suit: 0x112233 });
@@ -153,20 +154,20 @@ class World {
   }
   buildPool() {
     const floor = new T.ShaderMaterial({
-      uniforms: { t: this.time, fogc: { value: new T.Color(0x0a86ad) }, near: { value: 40 }, far: { value: 130 } },
+      uniforms: { t: this.time, L: this.len, fogc: { value: new T.Color(0x0a86ad) }, near: { value: 40 }, far: { value: 130 } },
       vertexShader: `varying vec3 w;varying float dep;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;vec4 v=viewMatrix*p;dep=-v.z;gl_Position=projectionMatrix*v;}`,
-      fragmentShader: `uniform float t,near,far;uniform vec3 fogc;varying vec3 w;varying float dep;${NOISE}
+      fragmentShader: `uniform float t,near,far,L;uniform vec3 fogc;varying vec3 w;varying float dep;${NOISE}
       float box(vec2 p,vec2 c,vec2 h){vec2 d=abs(p-c)-h;return 1.-smoothstep(0.,.03,max(d.x,d.y));}
       void main(){
         bool wall=w.y>-2.38;
-        vec2 uv=wall?(abs(w.x)<.01||abs(w.x-50.)<.01?w.zy:w.xy):w.xz;
+        vec2 uv=wall?(abs(w.x)<.01||min(abs(w.x-50.),abs(w.x-L))<.01?w.zy:w.xy):w.xz;
         vec3 c=vec3(.13,.70,.83);
         vec2 g=abs(fract(uv*2.)-.5);float line=smoothstep(.475,.5,max(g.x,g.y))*(1.-smoothstep(10.,34.,dep));
         c*=1.-.13*line; c*=.96+.08*hash(floor(uv*2.));
         float k=0.;
         if(!wall){float z=mod(w.z+10.,2.5)-1.25;
-          k=max(box(vec2(w.x,z),vec2(25.,0.),vec2(23.,.125)),max(box(vec2(w.x,z),vec2(2.,0.),vec2(.125,.5)),box(vec2(w.x,z),vec2(48.,0.),vec2(.125,.5))));}
-        else if(abs(w.x)<.01||abs(w.x-50.)<.01){float z=mod(w.z+10.,2.5)-1.25;
+          k=max(box(vec2(w.x,z),vec2(L*.5,0.),vec2(L*.5-2.,.125)),max(box(vec2(w.x,z),vec2(2.,0.),vec2(.125,.5)),box(vec2(w.x,z),vec2(L-2.,0.),vec2(.125,.5))));}
+        else if(abs(w.x)<.01||min(abs(w.x-50.),abs(w.x-L))<.01){float z=mod(w.z+10.,2.5)-1.25;
           k=max(box(vec2(z,w.y),vec2(0.,-1.1),vec2(.125,.9)),box(vec2(z,w.y),vec2(0.,-.55),vec2(.4,.125)));}
         c=mix(c,vec3(.02,.10,.22),k*.9);
         c+=vec3(.55,.62,.5)*caustic(w.xz*.75+w.y*.4,t)*.62;
@@ -220,19 +221,28 @@ class World {
     const m = new T.Mesh(new T.PlaneGeometry(50, 20, 120, 50), this.waterMat); m.rotation.x = -PI / 2; m.position.set(25, 0, 0); m.renderOrder = 2;
     this.scene.add(m);
   }
-  buildLanes() {
+  /* One 50 m tank. For college meets a bulkhead goes in at 25 yards, as many real pools do. */
+  setPool(L) { this.len.value = L; for (const k in this.sets) this.sets[k].visible = +k === L; }
+  buildBulkhead() {
+    const L = 22.86, g = this.sets[L], m = new T.Mesh(new T.BoxGeometry(1.2, 2.7, 20), new T.MeshStandardMaterial({ color: 0xe9f1f4, roughness: .6 }));
+    m.position.set(L + .62, -1.05, 0); g.add(m);
+    const face = new T.Mesh(new T.PlaneGeometry(20, 2.7), this.floorMat); face.position.set(L, -1.05, 0); face.rotation.y = -PI / 2; g.add(face);
+  }
+  buildLanes(L) {
     const g = new T.CylinderGeometry(.075, .075, .15, 8); g.rotateZ(PI / 2);
-    const n = 9 * 270, m = new T.InstancedMesh(g, new T.MeshStandardMaterial({ roughness: .4 }), n), o = new T.Object3D();
+    const per = Math.round(L * 5.4), n = 9 * per, m = new T.InstancedMesh(g, new T.MeshStandardMaterial({ roughness: .4 }), n), o = new T.Object3D();
     const red = new T.Color(0xe5262b), yel = new T.Color(0xffce1f), blu = new T.Color(0x1758c9), grn = new T.Color(0x1f9d55), wht = new T.Color(0xffffff);
     let i = 0;
-    for (let l = 0; l < 9; l++) for (let k = 0; k < 270; k++) {
-      const x = .2 + k * (49.6 / 269);
+    for (let l = 0; l < 9; l++) for (let k = 0; k < per; k++) {
+      const x = .2 + k * ((L - .4) / (per - 1));
       o.position.set(x, .02 + Math.sin(x * 1.7) * .015, (l - 4) * 2.5); o.updateMatrix(); m.setMatrixAt(i, o.matrix);
       const main = l === 3 || l === 4 || l === 5 ? yel : l === 0 || l === 8 ? grn : blu;
-      const mark = Math.abs(x - 15) < .3 || Math.abs(x - 35) < .3;
-      m.setColorAt(i++, x < 5 || x > 45 || mark ? red : Math.floor(k / 5) % 2 && main !== yel ? wht : main);
+      const mark = Math.abs(x - 15) < .3 || Math.abs(x - (L - 15)) < .3;
+      m.setColorAt(i++, x < 5 || x > L - 5 || mark ? red : Math.floor(k / 5) % 2 && main !== yel ? wht : main);
     }
-    this.scene.add(m);
+    this.sets[L].add(m);
+  }
+  buildPace() {
     // Pace line: where a par swim would be right now.
     this.pace = new T.Mesh(new T.PlaneGeometry(.16, 20), new T.MeshBasicMaterial({ color: 0xc6ff3d, transparent: true, opacity: .85 }));
     this.pace.rotation.x = -PI / 2; this.pace.position.y = .07; this.pace.renderOrder = 3; this.pace.visible = false; this.scene.add(this.pace);
@@ -257,15 +267,15 @@ class World {
       const num = new T.MeshBasicMaterial({ map: this.label(String(l), l === 4 ? '#ffce1f' : '#ffffff', '#0b2c3d', 128, 96, 90) });
       const back = new T.Mesh(new T.PlaneGeometry(.5, .38), num); back.position.set(-.71, .5, z); back.rotation.y = -PI / 2; S.add(back);
       const front = new T.Mesh(new T.PlaneGeometry(.46, .3), num); front.position.set(-.135, .5, z); front.rotation.y = PI / 2; S.add(front);
-      for (const x of [.04, 49.96]) { const pad = new T.Mesh(new T.PlaneGeometry(2.2, .3), new T.MeshBasicMaterial({ color: 0xffce1f, side: T.DoubleSide })); pad.position.set(x, .14, z); pad.rotation.y = PI / 2; S.add(pad); }
+      for (const [x, set] of [[.04, S], [49.96, this.sets[50]], [22.82, this.sets[22.86]]]) { const pad = new T.Mesh(new T.PlaneGeometry(2.2, .3), new T.MeshBasicMaterial({ color: 0xffce1f, side: T.DoubleSide })); pad.position.set(x, .14, z); pad.rotation.y = PI / 2; set.add(pad); }
     }
     // Backstroke flags
     const tri = new T.BufferGeometry(); tri.setAttribute('position', new T.Float32BufferAttribute([0, 0, -.13, 0, 0, .13, 0, -.32, 0], 3)); tri.computeVertexNormals();
-    for (const x of [5, 45]) {
-      for (const z of [-11, 11]) box(.07, 2.3, .07, steel, x, 1.4, z);
+    for (const [x, set] of [[5, S], [45, this.sets[50]], [18.29, this.sets[22.86]]]) {
+      for (const z of [-11, 11]) set.add(box(.07, 2.3, .07, steel, x, 1.4, z));
       for (let i = 0; i < 44; i++) {
         const f = new T.Mesh(tri, new T.MeshBasicMaterial({ color: [0xe5262b, 0xffffff, 0x1758c9, 0xffce1f][i % 4], side: T.DoubleSide }));
-        const z = -10.75 + i * .5; f.position.set(x, 2.5 - .22 * (1 - (z / 11) ** 2), z); S.add(f);
+        const z = -10.75 + i * .5; f.position.set(x, 2.5 - .22 * (1 - (z / 11) ** 2), z); set.add(f);
       }
     }
     // Stands and crowd
@@ -337,14 +347,14 @@ class World {
     const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.fov = w < h ? 68 : 50; this.camera.updateProjectionMatrix();
   }
-  line(show, d) { this.pace.visible = show && d > .5; if (show) this.pace.position.x = d % 100 > 50 ? 100 - d % 100 : d % 100; }
+  line(show, d) { this.pace.visible = show && d > .5; if (show) { const L = this.len.value, x = d % (2 * L); this.pace.position.x = x > L ? 2 * L - x : x; } }
 
   /* s: {d, lengths, stroke, phase, under, state, crouch, turnK, v} */
   placeSwimmer(sw, s, dt) {
-    const lap = Math.min(s.lengths - 1, Math.floor(s.d / 50)), x = s.d - lap * 50, dir = lap % 2 ? -1 : 1, t = this.time.value;
-    const wx = dir > 0 ? x : 50 - x, z = laneZ(sw.lane), back = s.stroke === 'Backstroke', wake = this.wakes[sw.lane - 1];
+    const L = this.len.value, lap = Math.min(s.lengths - 1, Math.floor(s.d / L)), x = s.d - lap * L, dir = lap % 2 ? -1 : 1, t = this.time.value;
+    const wx = dir > 0 ? x : L - x, z = laneZ(sw.lane), back = s.stroke === 'Backstroke', wake = this.wakes[sw.lane - 1];
     sw.root.visible = true; sw.root.rotation.y = dir > 0 ? 0 : PI;
-    let y = 0, px = wx + dir * mix(.8, -1.1, x / 50), foam = 0;
+    let y = 0, px = wx + dir * mix(.8, -1.1, x / L), foam = 0;
     if (s.state === 'set') {
       if (back) { sw.wallHold(); px = .72; y = -.15; } else { sw.stand(s.crouch); px = -.42; y = .8; }
       sw.air = true; sw.wasUp = false;
