@@ -196,7 +196,7 @@ const btn = (a, t, alt) => `<button class="btn${alt ? ' alt' : ''}" data-a="${a}
 const pick = (key, items, cur) => `<div class="opts">${items.map(i => `<button data-a="${key}:${i[0]}" aria-pressed="${i[0] === cur}">${i[1]}${i[2] ? `<small>${i[2]}</small>` : ''}</button>`).join('')}</div>`;
 const swatch = (key, cur) => `<div class="sw">${LOOKS[key].map((c, i) => `<button data-a="${key}:${i}" aria-label="${key} option ${i + 1}" aria-pressed="${c === cur}" style="background:${c}"></button>`).join('')}</div>`;
 const card = (a, name, note, foot, extra) => `<button class="card" data-a="${a}"><strong>${name}</strong>${extra ? `<span class="kind">${extra}</span>` : ''}<span class="nt">${note}</span>${foot ? `<span class="tags">${foot}</span>` : ''}</button>`;
-const badge = c => `<div class="badge"><span>Level ${c.level} ${C.title(c)}</span><div class="bar"><i style="width:${c.xp / C.xpNeeded(c.level) * 100}%"></i></div></div>`;
+const badge = c => `<div class="badge"><span>Level ${c.level} ${C.title(c)}</span><div class="bar"><i style="width:${c.xp / C.xpNeeded(c.level) * 100}%"></i></div><small>${Math.round(c.xp)} of ${C.xpNeeded(c.level)} to level ${c.level + 1}</small></div>`;
 const medalText = m => ['gold', 'silver', 'bronze'].map((n, i) => m[i] ? m[i] + ' ' + n : '').filter(Boolean).join(', ') || 'none yet';
 const signs = c => `<div class="signs"><div><span>Pulse</span><b>${c.signs.pulse}</b></div><div><span>Legs</span><b>${c.signs.legs}</b></div><div><span>Mood</span><b>${c.signs.mood}</b></div></div>`;
 const xpTag = e => (e.xp ? `<em class="good">+${Math.round(e.xp)} XP</em>` : '');
