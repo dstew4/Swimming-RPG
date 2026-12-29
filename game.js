@@ -19,6 +19,8 @@ if (save.career && !save.team) { save.team = T.upgrade(save.career); save.career
 if (save.team && save.team.v !== 2) save.team = T.upgrade(save.team);
 if (!S.evById(save.quick.event)) save.quick.event = 'free100'; if (!S.LEVELS[save.quick.level]) save.quick.level = 'conference';
 if (!save.quick.plan) save.quick.plan = Object.assign({}, S.DEFAULT_PLAN);
+/* The team name is South Loop University unless the player picked something else. */
+if (save.team && (save.team.name === 'Lakeside' || /^south loop( uni.*)?$/i.test(save.team.name))) T.rename(save.team, T.HOME);
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* storage blocked */ } };
 world.view = save.view;
 
@@ -205,7 +207,7 @@ function tiredWhy(t, c) {
 }
 
 function home() {
-  clearPool(); const c = save.team;
+  clearPool(); const c = save.team; world.banner(c ? c.name : 'SWIMMING RPG');
   show(`<h1>Swimming<br>RPG</h1><p class="lead">You are the coach. September to March, ten swimmers, short course yards.</p>
     <div class="row">${c ? btn('go', 'Continue season') : ''}${btn('new', 'New team', !!c)}${btn('quick', 'Quick race', true)}${btn('help', 'How it works', true)}</div>`, 'bare',
   { go: hub, new: () => (c ? confirmNew() : create()), quick, help: () => help(home) });
@@ -225,20 +227,21 @@ function help(back) {
     <h3>The race plan</h3><dl><dt>Pacing</dt><dd>When to spend the energy. The right moment depends on distance, endurance and how tired they are.</dd>
     <dt>Focus</dt><dd>One thing to think about. A raw stroke falls apart in a race. A solid one leaves room to work the walls.</dd>
     <dt>Last words</dt><dd>Read their mood. The same speech that lifts one swimmer rattles another.</dd></dl><p>Anyone you do not coach yourself swims a safe, ordinary plan.</p>
+    <h3>Looking back</h3><p>When a season ends, Look back shows what to fix, what worked, every race and the real fitness curves. The last ten seasons are kept under Team.</p>
     <h3>Watching</h3><dl><dt><kbd>1</kbd> <kbd>2</kbd> <kbd>4</kbd></dt><dd>Playback speed</dd><dt><kbd>C</kbd> <kbd>M</kbd> <kbd>P</kbd></dt><dd>Camera, sound, pause</dd></dl><p>The green line on the water is the fastest anyone has ever swum. In races of 400 and up, each length you see counts as two or three.</p>
     <div class="row">${btn('ok', 'Got it')}</div>`, '', { ok: back });
 }
 function create(d) {
-  d = d || { team: '', name: '', specialty: 'Freestyle', fiber: 'combo', skin: LOOKS.skin[1], cap: LOOKS.cap[1] };
+  d = d || { team: T.HOME, name: '', specialty: 'Freestyle', fiber: 'combo', skin: LOOKS.skin[1], cap: LOOKS.cap[1] };
   const keep = () => { d.name = $('nm').value; d.team = $('tm').value; }, set = k => v => { keep(); d[k] = LOOKS[k] ? LOOKS[k][v] : v; create(d); };
-  show(`<h2>Your team</h2><label class="f" for="tm">Team name</label><input type="text" id="tm" maxlength="16" autocomplete="off" value="${esc(d.team)}" placeholder="Lakeside">
+  show(`<h2>Your team</h2><label class="f" for="tm">Team name</label><input type="text" id="tm" maxlength="24" autocomplete="off" value="${esc(d.team)}" placeholder="${T.HOME}">
     <h3>Your first recruit</h3><p>Nine teammates are already here. This freshman is yours from day one.</p><label class="f" for="nm">Name</label><input type="text" id="nm" maxlength="16" autocomplete="off" value="${esc(d.name)}" placeholder="Rookie">
     <h3>Specialty</h3>${pick('specialty', S.STROKES.map(s => [s, s]), d.specialty)}
     <h3>Muscle fiber</h3>${pick('fiber', [['fast', 'Fast twitch', 'Sprint group'], ['combo', 'Combo', 'Middle distance'], ['slow', 'Slow twitch', 'Distance group']], d.fiber)}
     <div class="two"><div><h3>Skin</h3>${swatch('skin', d.skin)}</div><div><h3>Team cap</h3>${swatch('cap', d.cap)}</div></div>
     <div class="row">${btn('ok', 'Start the season')}${btn('back', 'Back', true)}</div>`, '',
   { specialty: set('specialty'), fiber: set('fiber'), skin: set('skin'), cap: set('cap'), back: home,
-    ok: () => { keep(); save.team = T.newTeam(d.team.trim() || 'Lakeside', C.newSwimmer({ name: d.name.trim() || 'Rookie', specialty: d.specialty, fiber: d.fiber, lift: .5, talent: 1.1, look: { skin: d.skin, cap: d.cap } })); store(); welcome(); } });
+    ok: () => { keep(); save.team = T.newTeam(T.cleanName(d.team), C.newSwimmer({ name: d.name.trim() || 'Rookie', specialty: d.specialty, fiber: d.fiber, lift: .5, talent: 1.1, look: { skin: d.skin, cap: d.cap } })); store(); world.banner(save.team.name); welcome(); } });
 }
 function welcome() {
   const t = save.team;
@@ -265,7 +268,7 @@ function hub() {
       return `<div class="group${t.split && t.deck === g ? ' eyes' : ''}"><button class="card" data-a="plan:${g}"><strong>${g === 'all' ? 'Whole team' : GROUP[g]}</strong><span class="kind">Change</span><span class="nt">${C.WORK[p.work].name}. ${C.board(p, t.week, false, g).yards.toLocaleString('en-US')} yards. ${C.LIFT[p.lift].name}.</span><span class="nt">${g === 'all' ? '' : who.map(first).join(', ')}</span></button>${t.split ? `<button class="eye" data-a="deck:${g}" aria-pressed="${t.deck === g}">${t.deck === g ? 'You are on deck here' : 'Coach this group'}</button>` : ''}</div>`; }).join('')}</div>
     <h3>Monday morning</h3><table class="log team"><tr><th>Swimmer</th><th>Pulse</th><th>Legs</th><th>Mood</th><th>Test set</th></tr>${live.map(c => { const x = c.tests[c.tests.length - 1], fresh = x && x.week === t.week - 1;
       return `<tr><td><button class="nm" data-a="who:${t.roster.indexOf(c)}">${esc(c.name)}</button><small>${CLS[c.year]}, ${C.kind(c).replace(/^[SMD]/, x => x.toLowerCase())}${wrongGroup(t, c) ? `, <b>in ${GROUP[c.group].toLowerCase()} group</b>` : ''}${C.perkOffer(c) ? ', <b>perk ready</b>' : ''}</small></td><td>${c.signs.pulse}</td><td>${c.bed ? 'Sick' : c.signs.legs}${!c.bed && c.fatigue > 27 && C.causes(c.load).length ? `<small>${LOAD[C.causes(c.load)[0][0]].toLowerCase()}</small>` : ''}</td><td>${c.signs.mood}</td><td>${fresh ? S.formatTime(x.time) + `<small>${x.diff === null ? C.TEST[x.kind] : (x.diff < 0 ? '−' : '+') + Math.abs(x.diff).toFixed(2)}</small>` : ''}</td></tr>`; }).join('')}</table>
-    <div class="row">${btn('go', away || !next ? 'Run the week' : 'Train, then race')}${away > 1 ? btn('jump', 'Repeat until meet week', true) : ''}${perks ? btn('perks', `Perks (${perks})`, true) : ''}</div>`, 'wide hub',
+    <div class="row">${btn('go', away || !next ? 'Run the week' : 'Train, then race')}${away > 1 ? btn('jump', 'Repeat to meet week', true) : ''}${perks ? btn('perks', `Perks (${perks})`, true) : ''}</div>`, 'wide hub',
   { home, cal: calendar, team: teamPage, who: i => profile(+i), perks: allPerks, plan: planner, split: v => { t.split = v === '1'; hub(); }, deck: g => { t.deck = g; hub(); },
     go: () => { T.runWeek(t); hub(); },
     /* Stops early for anything that needs a decision. */
@@ -282,8 +285,13 @@ function planner(g) {
 }
 function calendar() {
   const t = save.team;
-  show(`<h2>Season ${t.season}</h2><p>Dual meets: ${t.duals[0]} won, ${t.duals[1]} lost.</p><table class="log cal">${Array.from({ length: T.WEEKS }, (_, i) => { const w = i + 1, m = T.meetAt(t, w), r = t.results.find(x => x.week === w), n = T.NOTES[w];
-    return `<tr class="${w === t.week ? 'you' : ''}"><td>${dates(t, w)}</td><td>${m ? `<b>${esc(m.name)}</b>` : n ? n.name : T.phase(w)}</td><td>${r ? (r.kind === 'dual' ? `${r.won ? 'Won' : 'Lost'} ${r.us} to ${r.them}` : `${ord(r.place)}, ${r.us} pts`) : ''}</td></tr>`; }).join('')}</table><div class="row">${btn('back', 'Back')}</div>`, 'wide', { back: hub });
+  show(`<h2>Season ${t.season}</h2><p>Dual meets: ${t.duals[0]} won, ${t.duals[1]} lost.${t.results.some(r => r.swims) ? ' Tap a meet you have swum to see every result.' : ''}</p><table class="log cal">${Array.from({ length: T.WEEKS }, (_, i) => { const w = i + 1, m = T.meetAt(t, w), r = t.results.find(x => x.week === w), n = T.NOTES[w];
+    return `<tr class="${w === t.week ? 'you' : ''}"><td>${dates(t, w)}</td><td>${m ? (r && r.swims ? `<button class="nm" data-a="meet:${t.results.indexOf(r)}">${esc(m.name)}</button>` : `<b>${esc(m.name)}</b>`) : n ? n.name : T.phase(w)}</td><td>${r ? meetScore(r) : ''}</td></tr>`; }).join('')}</table><div class="row">${btn('back', 'Back')}${canLook(t) ? btn('look', 'Past seasons', true) : ''}</div>`, 'wide', { back: hub, look: () => lookBack(calendar), meet: i => meetPage(t.results[i], calendar) });
+}
+const canLook = t => t.history.some(h => h.book);
+function renameTeam() {
+  const t = save.team;
+  show(`<h2>Team name</h2><label class="f" for="tm">Name</label><input type="text" id="tm" maxlength="24" autocomplete="off" value="${esc(t.name)}" placeholder="${T.HOME}"><div class="row">${btn('ok', 'Save')}${btn('back', 'Cancel', true)}</div>`, '', { back: teamPage, ok: () => { T.rename(t, $('tm').value); store(); world.banner(t.name); teamPage(); } });
 }
 function story() {
   const t = save.team, { who, id } = t.stories[0], c = t.roster.find(x => x.name === who), s = C.STORY.find(x => x.id === id), star = t.conf[0].roster[0].name;
@@ -312,10 +320,10 @@ function teamPage() {
   const t = save.team, recs = S.EVENTS.concat(S.RELAYS).filter(e => t.records[e.id]);
   show(`<h2>${esc(t.name)}</h2><p>Season ${t.season}. Conference titles: ${t.titles}. Championship medals: ${medalText(t.medals)}.</p>
     <h3>Who is who</h3><div class="cards">${t.roster.map((c, i) => card('who:' + i, esc(c.name), `<b>${C.kind(c)}</b>. ${shape(c)}.<br>Best: ${T.bestEvents(t, c, 3).map(short).join(', ')}.${t.split ? `<br>${GROUP[c.group]} group${wrongGroup(t, c) ? ', which does not suit them' : ''}.` : ''}`, '', CLASS[c.year])).join('')}</div>
-    ${t.history.length ? `<h3>Seasons</h3><table class="log">${t.history.slice().reverse().map(h => `<tr><td>Season ${h.season}</td><td>Duals ${h.duals[0]} and ${h.duals[1]}</td><td>${ord(h.conf)} in conference${h.nats ? `, ${ord(h.nats)} at nationals` : ''}</td></tr>`).join('')}</table>` : ''}
+    ${t.history.length ? `<h3>Seasons</h3><table class="log">${t.history.slice().reverse().map(h => `<tr><td>${h.book ? `<button class="nm" data-a="look:${h.season}">Season ${h.season}</button>` : `Season ${h.season}`}</td><td>Duals ${h.duals[0]}-${h.duals[1]}</td><td>${ord(h.conf)} in conference${h.nats ? `<small>${ord(h.nats)} at nationals</small>` : ''}</td></tr>`).join('')}</table>` : ''}
     ${recs.length ? `<h3>Team records</h3><table class="log">${recs.map(e => `<tr><td>${evName(e)}</td><td>${esc(t.records[e.id].name)}</td><td>${S.formatTime(t.records[e.id].time)}</td></tr>`).join('')}</table>` : ''}
     ${t.alumni.length ? `<h3>Alumni</h3><table class="log">${t.alumni.slice(-12).reverse().map(a => `<tr><td>${esc(a.name)}</td><td>Season ${a.season}</td><td>${medalText(a.medals).replace('none yet', 'no medals')}</td></tr>`).join('')}</table>` : ''}
-    <div class="row">${btn('back', 'Back')}${btn('help', 'How it works', true)}</div>`, 'wide', { back: hub, help: () => help(teamPage), who: i => profile(+i) });
+    <div class="row">${btn('back', 'Back')}${btn('name', 'Rename', true)}${btn('help', 'How it works', true)}</div>`, 'wide', { back: hub, name: renameTeam, look: s => lookBack(teamPage, s), help: () => help(teamPage), who: i => profile(+i) });
 }
 
 /* ---------- Meets ---------- */
@@ -404,23 +412,42 @@ function summary() {
   const t = save.team, conf = t.results.find(r => r.kind === 'conf'), nats = t.results.find(r => r.kind === 'nats'), going = t.roster.filter(c => c.year >= T.YEARS);
   show(`<h2>Season ${t.season} is over</h2><p>${conf.won ? 'Conference champions.' : `${ord(conf.place)} in conference.`} ${nats ? (nats.us ? `${ord(nats.place)} at nationals with ${nats.us} points.` : 'You raced at nationals but did not score.') : 'Nobody made a national cut this year.'} Dual meets: ${t.duals[0]} won, ${t.duals[1]} lost.</p>
     ${going.length ? `<h3>Graduating</h3><table class="log">${going.map(c => `<tr><td>${esc(c.name)}</td><td>${STROKE(c.specialty)}</td><td>${medalText(c.medals).replace('none yet', 'no medals')}</td></tr>`).join('')}</table>` : ''}
-    <div class="row">${btn('next', 'Off-season')}${btn('review', 'Who peaked and why', true)}</div>`, '', { review: peaks, next: () => { T.endSeason(t); store(); hub(); } });
+    <div class="row">${btn('next', 'Off-season')}${btn('look', 'Look back', true)}</div>`, '', { look: () => lookBack(summary), next: () => { T.endSeason(t); store(); hub(); } });
 }
-/* After the season, open the hood: everyone first, then one at a time. */
-function peaks() {
-  const t = save.team, all = t.roster.map((c, i) => ({ c, i, v: C.verdict(c, T.CONF) })), n = all.filter(x => x.v.on).length;
-  show(`<h2>Who peaked</h2><p>${n} of ${all.length} were at their best for conference. Tap anyone to see their season.</p><div class="cards">${all.sort((a, b) => a.v.on - b.v.on || a.c.group.localeCompare(b.c.group)).map(({ c, i, v }) => card('see:' + i, esc(c.name), `${v.why}${v.on ? '' : ` Best form was week ${v.week}.`}`, verdictTag(v), C.kind(c))).join('')}</div>
-    <div class="row">${btn('back', 'Back')}</div>`, 'wide', { back: summary, see: review });
+/* ---------- Looking back ---------- */
+/* Opens one finished season. b is a T.book; the season that just ended is made on the spot. */
+function lookBack(back, season, now) {
+  const t = save.team, kept = t.history.filter(h => h.book).map(h => h.book).concat(t.phase === 'over' ? [now || T.book(t)] : []), b = kept.find(x => x.season === +season) || kept[kept.length - 1];
+  if (!b) return back();
+  const conf = b.meets.find(r => r.kind === 'conf'), nats = b.meets.find(r => r.kind === 'nats'), li = a => `<ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`, self = () => lookBack(back, b.season, now), fresh = kept[kept.length - 1];
+  show(`<h2>Look back</h2>${kept.length > 1 ? pick('season', kept.map(x => [String(x.season), 'Season ' + x.season]), String(b.season)) : ''}
+    <p style="margin-top:12px"><b>Season ${b.season}.</b> ${conf ? `${ord(conf.place)} in conference with ${conf.us} points` : ''}${nats && nats.us ? `, ${ord(nats.place)} at nationals` : ''}. Dual meets: ${b.duals[0]} won, ${b.duals[1]} lost.</p>
+    <div class="two"><div><h3>What to fix</h3>${li(b.fix)}</div><div><h3>What worked</h3>${b.good.length ? li(b.good) : '<p>Not much this year.</p>'}</div></div>
+    <h3>Meets</h3>${meetRows(b.meets, true)}
+    <h3>Who peaked</h3><p>${b.swimmers.filter(s => s.v.on).length} of ${b.swimmers.length} were at their best for conference. Tap anyone to see their season.</p>
+    <div class="cards">${b.swimmers.map((s, i) => [s, i]).sort((x, y) => x[0].v.on - y[0].v.on).map(([s, i]) => card('see:' + i, esc(s.name), `${s.v.why}${bestWeek(s.v)}`, verdictTag(s.v), s.kind)).join('')}</div>
+    <div class="row">${btn('back', 'Back')}</div>`, 'wide', { back, season: s => { lookBack(back, s, t.phase === 'over' ? fresh : null); ui.scrollTop = 0; }, meet: i => meetPage(b.meets[i], self), see: i => review(b, i, self) });
 }
-function review(i) {
-  i = +i || 0; const t = save.team, c = t.roster[i], L = c.log, names = { speed: 'Speed', endurance: 'Endurance', technique: 'Technique', walls: 'Walls' };
-  const v = C.verdict(c, T.CONF);
-  show(`<h2>The real curves</h2>${pick('see', t.roster.map((x, k) => [String(k), esc(x.name)]), String(i))}<p style="margin-top:14px"><strong>${esc(c.name)}, ${C.kind(c).replace(/^[SMD]/, x => x.toLowerCase())}: ${v.word.toLowerCase()}${v.on ? ' at conference' : ''}.</strong> ${v.why} Form is fitness with the tiredness taken off, and it is what they race with.</p>
+const bestWeek = v => (v.on || v.week === T.CONF ? '' : ` Best form was week ${v.week}.`);
+const meetScore = r => (r.kind === 'dual' ? `${r.won ? 'Won' : 'Lost'} ${r.us}-${r.them}` : `${ord(r.place)}, ${r.us} pts`);
+const meetRows = list => `<table class="log cal">${list.map((r, i) => `<tr><td>Week ${r.week}</td><td>${r.swims ? `<button class="nm" data-a="meet:${i}">${esc(r.name)}</button>` : esc(r.name)}</td><td>${meetScore(r)}</td></tr>`).join('')}</table>`;
+const MISS = { final: 'from the A final', score: 'from scoring', win: 'from the win' };
+/* Every swim your team had at one meet. */
+function meetPage(r, back) {
+  show(`<h2>${esc(r.name)}</h2><p>Week ${r.week}. ${meetScore(r)}.</p><table class="log">${r.swims.map(s => { const e = evById(s.id), bits = [s.pb ? 'best time' : '', s.cut ? 'national cut' : '', s.miss && s.miss.by >= 0 && (s.miss.what !== 'win' || s.place < 4) ? `${Math.max(.01, s.miss.by).toFixed(2)} ${MISS[s.miss.what]}` : ''].filter(Boolean).join(', ');
+    return `<tr><td>${ord(s.place)}</td><td>${evName(e)}<small>${e.relay ? '' : esc(s.who)}${bits ? (e.relay ? '' : ', ') + bits : ''}</small></td><td>${S.formatTime(s.time)}${s.pts ? `<small>${s.pts} pt${s.pts === 1 ? '' : 's'}</small>` : ''}</td></tr>`; }).join('')}</table>
+    <div class="row">${btn('back', 'Back')}</div>`, 'wide', { back });
+}
+/* The curves nobody sees during a season. */
+function review(b, i, back) {
+  i = +i || 0; const c = b.swimmers[i], L = c.log, names = { speed: 'Speed', endurance: 'Endurance', technique: 'Technique', walls: 'Walls' }, v = c.v, mine = b.meets.flatMap(r => (r.swims || []).filter(s => s.who === c.name).map(s => [r, s]));
+  show(`<h2>The real curves</h2>${pick('see', b.swimmers.map((x, k) => [String(k), esc(x.name)]), String(i))}<p style="margin-top:14px"><strong>${esc(c.name)}, ${c.kind.replace(/^[SMD]/, x => x.toLowerCase())}: ${v.word.toLowerCase()}${v.on ? ' at conference' : ''}.</strong> ${v.why} Form is fitness with the tiredness taken off, and it is what they race with.</p>
     <div class="legend"><span><i style="background:#0a78c2"></i>Fitness</span><span><i style="background:#7a3fb0"></i>Form</span><span><i style="background:#d8352a"></i>Fatigue</span></div>
     <div id="chart" tabindex="0" role="img" aria-label="Fitness, form and fatigue by week"><svg></svg><div id="tipbox" hidden></div></div>
-    <h3>What you built</h3><table class="log">${C.STATS.map(k => `<tr><td>${names[k]}</td><td></td><td>${c.from[k].toFixed(1)} to ${c.stats[k].toFixed(1)}</td></tr>`).join('')}</table>
+    <h3>What you built</h3><table class="log">${C.STATS.map(k => `<tr><td>${names[k]}</td><td></td><td>${c.from[k].toFixed(1)} to ${c.to[k].toFixed(1)}</td></tr>`).join('')}</table>
+    ${mine.length ? `<details><summary>Every race</summary><table class="log"><tr><th>Week</th><th>Event</th><th></th></tr>${mine.map(([r, s]) => `<tr><td>${r.week}</td><td>${evName(evById(s.id))}<small>${ord(s.place)}${s.pb ? ', best time' : ''}</small></td><td>${S.formatTime(s.time)}</td></tr>`).join('')}</table></details>` : ''}
     <details><summary>Numbers by week</summary><table class="log"><tr><td>Week</td><td>Work</td><td>Fitness</td><td>Form</td><td>Fatigue</td></tr>${L.map(d => `<tr><td>${d.week}</td><td>${d.what || 'Start'}</td><td>${d.fit.toFixed(0)}</td><td>${d.form.toFixed(0)}</td><td>${d.fat.toFixed(0)}</td></tr>`).join('')}</table></details>
-    <div class="row">${btn('back', 'Back')}</div>`, 'wide', { back: peaks, see: review });
+    <div class="row">${btn('back', 'Back')}</div>`, 'wide', { back, see: k => review(b, k, back) });
   drawCurves(L);
 }
 function drawCurves(L) {

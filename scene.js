@@ -201,7 +201,7 @@ class World {
     // Two timers a lane, in white.
     const timers = []; for (const l of [1, 2, 3, 4, 7, 8]) timers.push([-1.0, .3, laneZ(l) - .85, 0], [-1.6, .3, laneZ(l) - 1.05, 0]); people('mid', timers, false, 0xf6f8fa);
     // Barrier banners
-    const ban = new T.MeshBasicMaterial({ map: this.label('SWIMMING RPG', '#0b4f8a', '#ffffff', 1024, 96, 74) });
+    const ban = this.ban = new T.MeshBasicMaterial({ map: this.label('SWIMMING RPG', '#0b4f8a', '#ffffff', 1024, 96, 74) });
     for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(10, .95), ban); m.position.set(i * 10 - 2.5, .8, s * 16.9); if (s > 0) m.rotation.y = PI; S.add(m); }
     // Shell: far walls and roof lights
     const wall = std(0xa9cfdc); box(66, 26, .5, wall, 16.5, 11, -28); box(66, 26, .5, wall, 16.5, 11, 28); box(.5, 26, 58, wall, L + 24, 11, 0); box(.5, 26, 58, wall, -16, 11, 0);
@@ -215,6 +215,11 @@ class World {
     box(17, 8.7, .4, steel, H, 12.2, -26.4); const a = new T.Mesh(new T.PlaneGeometry(16.4, 8.2), scr); a.position.set(H, 12.2, -26.1); S.add(a);
     box(.4, 7, 13.6, steel, L + 22.6, 12.5, 0); const b = new T.Mesh(new T.PlaneGeometry(13, 6.5), scr); b.position.set(L + 22.3, 12.5, 0); b.rotation.y = -PI / 2; S.add(b);
     this.drawBoard('SWIMMING RPG', []);
+  }
+  /* The barriers around the pool carry the team's name. */
+  banner(text) {
+    text = text.toUpperCase(); if (text === this.banText) return; this.banText = text;
+    this.ban.map.dispose(); this.ban.map = this.label(text, '#0b4f8a', '#ffffff', 1024, 96, text.length > 20 ? 64 : 74);
   }
   drawBoard(title, rows) {
     const x = this.board.getContext('2d'), F = '"Barlow Condensed", "Arial Narrow", sans-serif';

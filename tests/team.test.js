@@ -91,3 +91,25 @@ test('the assistant sees swimmers as different, and points them at their own str
   let own = 0; const lists = new Set(); for (let n = 0; n < 10; n++) { const t = make(); for (const c of t.roster) { const b = T.bestEvents(t, c, 3); lists.add(b.map(e => e.id).join()); if (b.some(e => e.stroke === c.specialty)) own++; } }
   assert.ok(own > 90, String(own)); assert.ok(lists.size > 15);
 });
+
+test('a finished season is kept, small, and says what to fix and what worked', () => {
+  const t = make(), sizes = [];
+  for (let s = 1; s <= T.BOOKS + 2; s++) {
+    season(t); const names = t.roster.map(c => c.name); T.endSeason(t); while (t.phase === 'recruit') T.sign(t, 0);
+    const b = t.history[s - 1].book; assert.equal(b.season, s); assert.deepEqual(b.swimmers.map(x => x.name), names);
+    assert.ok(b.fix.length && b.good.length <= 8 && b.fix.length <= 10); assert.ok(!/undefined|NaN|null/.test(b.fix.concat(b.good).join())); sizes.push(JSON.stringify(b).length);
+    const conf = b.meets.find(r => r.kind === 'conf'); assert.equal(conf.swims.reduce((a, x) => a + x.pts, 0), conf.us);
+    for (const x of conf.swims) if (x.miss) assert.ok(x.miss.by >= 0 && ['final', 'score', 'win'].includes(x.miss.what));
+  }
+  assert.equal(t.history.filter(h => h.book).length, T.BOOKS); assert.ok(!t.history[0].book && t.history[0].conf); assert.ok(Math.max(...sizes) < 80000, String(Math.max(...sizes)));
+});
+test('the look back blames the right thing', () => {
+  const play = f => { const t = make(); while (t.phase !== 'over') { while (t.stories.length) T.choose(t, 'a'); if (t.phase === 'week') { f(t); T.runWeek(t); } else swimMeet(t); } return T.book(t); };
+  const grind = play(t => { t.plans.all = { work: 'threshold', volume: 'heavy', lift: 'heavy' }; }); assert.match(grind.fix.join(), /tired legs/); assert.match(grind.fix.join(), /Illness/); assert.match(grind.fix.join(), /same training/);
+  const good = play(t => { t.split = true; for (const g of ['sprint', 'mid', 'dist']) { const p = T.suggest(t, g); if (t.week >= 23) { p.volume = t.week === 23 ? 'easy' : 'taper'; p.lift = 'off'; } t.plans[g] = p; } }); assert.match(good.good.join(), /taper worked/); assert.doesNotMatch(good.fix.join(), /same training|tired legs/);
+});
+test('renaming the team is safe in the middle of a meet, and never clashes with another school', () => {
+  assert.equal(T.cleanName('  '), 'South Loop University'); assert.equal(T.cleanName('harbor city'), 'harbor city SC');
+  for (const week of [5, T.CONF]) { const t = make(); to(t, week); T.finishEvent(t, null); T.finishEvent(t, null); T.prepare(t); const before = T.table(t, t.meet).find(r => r.you).pts; T.rename(t, 'South Loop University');
+    assert.equal(T.table(t, t.meet).find(r => r.you).pts, before); const r = swimMeet(t); assert.ok(r.us >= before); assert.equal(r.us, r.swims.reduce((a, x) => a + x.pts, 0)); assert.ok(!JSON.stringify(t.meet).includes('"Test"')); }
+});

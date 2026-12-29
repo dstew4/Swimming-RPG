@@ -48,6 +48,7 @@ kbd{font:700 18px/1 var(--head);background:var(--ink);color:#fff;border-radius:3
 .badge{flex:0 0 170px;font:700 18px/1.2 var(--head);text-align:right}
 .bar{height:8px;background:#cfe3e9;border-radius:2px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pool);transition:width .4s}
 .badge .bar i{background:var(--yellow)}.badge .bar{background:var(--ink);margin-top:3px}
+ul{margin:0;padding-left:20px;max-width:62ch}li+li{margin-top:7px}
 .when{margin:8px 0 0}.hub .days{margin:8px 0 14px}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cards.one{grid-template-columns:1fr}
 .card{display:grid;grid-template-columns:1fr auto;gap:1px 10px;align-content:start;text-align:left;background:var(--pale);padding:10px 14px 12px;border-radius:5px}
@@ -70,7 +71,7 @@ h2::first-letter{text-transform:uppercase}.hub h3{margin-top:20px}
 .flag{background:#fff3bf;padding:10px 14px;border-radius:4px;margin:10px 0 0;max-width:none}.plans{margin-top:8px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}.group{display:grid;gap:4px;align-content:start}.group.eyes .card{background:#fff3bf}
 .eye{background:var(--pale);min-height:44px;border-radius:4px;font:700 18px/1 var(--head)}.eye[aria-pressed=true]{background:var(--yellow)}.card[aria-pressed=true]{background:var(--yellow)}
 .nm{background:none;padding:0;min-height:30px;font:inherit;text-align:left;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
-td small,th{font:500 14px/1.25 Barlow,sans-serif}td small{display:block}th{text-align:left;padding:4px 8px}.team th:nth-child(n+3),.team td:nth-child(n+3){text-align:left}.team th:last-child,.team td:last-child{text-align:right}.week td:first-child{vertical-align:top}.cal td:nth-child(2) b{font-weight:700}
+td small,th{font:500 14px/1.25 Barlow,sans-serif}td small{display:block}th{text-align:left;padding:4px 8px}.team th:nth-child(n+3),.team td:nth-child(n+3){text-align:left}.team th:last-child,.team td:last-child{text-align:right}.week td:first-child{vertical-align:top}.cal td:nth-child(2) b{font-weight:700}.cal td:last-child{white-space:nowrap}
 tr.mate td{background:#fff3bf}#board li.mate{background:#5d5320}
 
 /* Race HUD */
@@ -96,9 +97,9 @@ tr.mate td{background:#fff3bf}#board li.mate{background:#5d5320}
 @media(max-width:640px){
   #ui{padding:12px 12px 0}#ui>section{margin:auto;padding:20px 18px 0}#ui>section:not(.bare)>.row:last-child{position:sticky;bottom:0;z-index:1;background:#fff;margin:14px -18px 0;padding:12px 18px calc(14px + env(safe-area-inset-bottom));border-top:1px solid #d6e8ed;border-radius:0 0 6px 6px}#ui>section.bare{margin:auto 0 24px}
   .cards{grid-template-columns:1fr;gap:6px}.card{padding:8px 12px 9px}.card strong{font-size:21px}.nt{font-size:14px}.signs{gap:6px 15px!important}.signs b{font-size:20px}.signs span{font-size:13px}.hub .signs{margin-bottom:10px}.hub .days{margin-bottom:10px}section:not(.hub)>.signs{margin-bottom:16px}
-  .top h2{font-size:32px}.badge{flex-basis:136px;font-size:16px}#ui .row .btn{padding:14px 16px;font-size:22px}#ui>section>:last-child:not(.row){margin-bottom:20px}
+  .top h2{font-size:32px}.badge{flex-basis:136px;font-size:16px}#ui .row .btn{padding:14px 16px;font-size:22px}#reads{grid-template-columns:1fr 1fr 1fr auto}#reads b{font-size:21px}#reads>:last-child{min-width:82px}#ui .hub .row{gap:8px}#ui .hub .row .btn{padding:12px;font-size:20px;min-height:48px}#ui>section>:last-child:not(.row){margin-bottom:20px}
   .tight .opts{grid-template-columns:repeat(3,1fr);gap:6px}.tight .opts button{min-height:44px;padding:6px 8px}.tight h3{margin:12px 0 6px}.tight p{margin-bottom:8px}
-  .hub .top{gap:8px}.links{gap:4px}.links button{padding:0 8px;font-size:16px}.season{gap:2px}.plans{grid-template-columns:1fr}.log td{padding:5px 4px;font-size:17px}.log th{padding:4px}td small{font-size:13px;white-space:normal}.team td,.team th{padding-left:3px;padding-right:3px}
+  .hub .top{gap:8px;flex-wrap:wrap}.hub .top h2{flex:1 1 auto}.links{gap:4px}.links button{padding:0 8px;font-size:16px}.season{gap:2px}.plans{grid-template-columns:1fr}.log td{padding:5px 4px;font-size:17px}.log th{padding:4px}td small{font-size:13px;white-space:normal}.team td,.team th{padding-left:3px;padding-right:3px}
   #clockbox{left:10px;top:10px;min-width:0;padding:8px 12px}#clock{font-size:38px}#evname,#lapinfo{font-size:16px}
   #board{right:10px;top:10px;width:158px}#board li{font-size:16px;padding:2px 8px;gap:4px;grid-template-columns:14px 1fr auto}
   #tools{left:10px;top:108px}#tools button{padding:0 8px}#call{top:36%}h2{font-size:36px}}

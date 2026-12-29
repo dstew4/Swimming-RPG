@@ -5,7 +5,7 @@
 const node = typeof module !== 'undefined' && module.exports;
 const S = node ? require('./sim.js') : root.Sim, C = node ? require('./career.js') : root.Career;
 const { clamp, rand } = S;
-const SIZE = 10, YEARS = 4;
+const SIZE = 10, YEARS = 4, HOME = 'South Loop University', BOOKS = 10;
 const FIRST = ['Theo', 'Andre', 'Caleb', 'Julian', 'Miles', 'Isaiah', 'Noah', 'Darius', 'Owen', 'Malik', 'Elias', 'Xavier', 'Kofi', 'Mateo', 'Jonah', 'Simon', 'Desmond', 'Kenji', 'Luca', 'Rafael', 'Marcus', 'Evan', 'Cyrus', 'Dante', 'Felix', 'Gabe', 'Hugo', 'Ivan', 'Jalen', 'Kai', 'Leo', 'Nico', 'Omar', 'Pierce', 'Quincy', 'Reese', 'Silas', 'Tobias', 'Victor', 'Wes'];
 const LAST = ['Banks', 'Wells', 'Ortiz', 'Park', 'Carter', 'Grant', 'Lind', 'Cole', 'Tran', 'Reed', 'Hayes', 'Osei', 'Brooks', 'Silva', 'Quinn', 'Shaw', 'Ellis', 'Mori', 'Frost', 'Vance', 'Adler', 'Boyd', 'Chen', 'Dorsey', 'Egan', 'Flores', 'Gaines', 'Holt', 'Irving', 'Jacobs', 'Keane', 'Lowe', 'Marsh', 'Nash', 'Okoye', 'Pratt', 'Rhodes', 'Stone', 'Tate', 'Webb'];
 const SKIN = ['#5b3622', '#8d5a3b', '#c98d62', '#e3b087', '#f0c8a4'];
@@ -69,11 +69,22 @@ function newTeam(name, star) {
   strokes.forEach((specialty, i) => t.roster.push(C.newSwimmer({ name: newName(taken, t.roster), specialty, fiber: fibers[i], year: years[i], lift: .15 + .75 * (years[i] - 1), talent: rand(.9, 1.12), look: { skin: any(SKIN), cap: t.cap } })));
   schedule(t); return t;
 }
+/* Scores are kept by school name, so yours may not match anyone else's. */
+function cleanName(name) { const n = String(name || '').replace(/\s+/g, ' ').trim() || HOME; return CONFERENCE.concat(NATIONAL).some(s => s[0].toLowerCase() === n.toLowerCase()) ? n + ' SC' : n; }
+/* Safe at any time, even in the middle of a meet. */
+function rename(t, name) {
+  const old = t.name, now = cleanName(name), m = t.meet; if (now === old) return now; t.name = now;
+  if (m) {
+    m.scores = Object.fromEntries(Object.entries(m.scores).map(([k, v]) => [k === old ? now : k, v]));
+    for (const x of [].concat(...m.log.map(l => l.rows), ...(m.heat ? [m.heat.a, m.heat.b, m.heat.out] : []))) if (x.school === old) { if (x.name === old) x.name = now; x.school = now; }
+  }
+  return now;
+}
 /* Saves from the four-swimmer game, or from the one-swimmer game before it. */
 function upgrade(old, name) {
   if (old.v === 2) return old;
   const list = (old.roster || [old]).map((c, i) => { const n = C.newSwimmer({ name: c.name, specialty: c.specialty, fiber: c.fiber, year: Math.min(YEARS, c.year || 1), look: c.look, talent: c.talent }); Object.assign(n.stats, c.stats); return Object.assign(C.fresh(n), { xp: c.xp || 0, level: c.level || 1, points: c.points || 0, perks: c.perks || [], medals: c.medals || [0, 0, 0] }); });
-  const t = newTeam(old.roster ? old.name : name || 'Lakeside', list[0]);
+  const t = newTeam(old.roster ? old.name : name || HOME, list[0]);
   for (const c of list.slice(1)) { let i = t.roster.findIndex(x => !list.includes(x) && x.specialty === c.specialty); if (i < 0) i = t.roster.findIndex(x => !list.includes(x)); t.roster[i] = c; }
   if (old.roster) Object.assign(t, { titles: old.titles || 0, medals: old.medals, alumni: (old.alumni || []).map(a => Object.assign({}, a)) });
   else t.medals = (old.medals || [0, 0, 0]).slice();
@@ -106,7 +117,7 @@ function suggest(t, g) {
   const w = t.week, m = nextMeet(t), big = m && m.kind !== 'dual' && m.week - w <= 0, own = { all: 'mix', sprint: 'sprint', mid: 'pace', dist: 'threshold' }[g];
   if (big) return { work: g === 'all' ? 'pace' : own, volume: 'taper', lift: 'off' };
   if (w <= 4) return { work: g === 'sprint' ? 'skills' : 'base', volume: 'normal', lift: 'maintain' };
-  if (w === 17 || w === 18) return { work: g === 'sprint' ? 'pace' : 'threshold', volume: 'heavy', lift: 'maintain' };
+  if (w === 17 || w === 18) return { work: g === 'sprint' ? 'pace' : w === 17 ? 'threshold' : 'base', volume: w === 17 ? 'heavy' : 'normal', lift: 'maintain' };
   if (w % 4 === 0) return { work: 'skills', volume: 'easy', lift: 'maintain' };
   /* Never two threshold or VO2 weeks in a row. */
   const work = { all: ['mix', 'pace', 'threshold'], sprint: ['sprint', 'pace', 'sprint'], mid: ['pace', 'vo2', 'base'], dist: ['base', 'threshold', 'pace'] }[g][w % 3];
@@ -140,7 +151,9 @@ function choose(t, side) { const { who, id } = t.stories.shift(); return C.choos
 function fill(count, f, ids, per, solo) {
   const all = [], used = Array(count).fill(0), out = {}; ids.forEach(id => { out[id] = []; });
   for (const id of ids) for (let i = 0; i < count; i++) { const v = f(i, S.evById(id)); if (v !== null) all.push([v, i, id]); }
-  for (const [, i, id] of all.sort((a, b) => a[0] - b[0])) if (used[i] < solo && out[id].length < per) { out[id].push(i); used[i]++; }
+  all.sort((a, b) => a[0] - b[0]);
+  /* Two in every event first, then the extras. Otherwise the quickest swimmers crowd a few events and leave others nearly empty. */
+  for (const most of [Math.min(2, per), per]) for (const [, i, id] of all) if (used[i] < solo && out[id].length < most && !out[id].includes(i)) { out[id].push(i); used[i]++; }
   return out;
 }
 /* What the assistant expects from the stopwatch, the specialty and the group. */
@@ -241,6 +254,14 @@ function finishEvent(t, race) {
     else x.time = swim(t, x.me, ev);
   }
   const by = (a, b) => a.time - b.time, rows = h.a.sort(by).concat(h.b.sort(by), h.out); rows.forEach((x, i) => { x.place = i + 1; });
+  /* What it came down to, for the look back. */
+  const cut = n => h.b.concat(h.out).length && h.a.concat(h.b, h.out).find(x => x.seed === n);
+  for (const x of rows) if (x.me !== undefined) {
+    const line = x.seed > 16 ? 16 : x.seed > 8 ? 8 : 0, at = line && cut(line);
+    if (at) x.miss = { what: line === 8 ? 'final' : 'score', by: x.prelim - at.prelim };
+    else if (x.place > 1) x.miss = { what: 'win', by: x.time - rows[0].time };
+  }
+  if (race && !ev.relay) { const short = race.emptyAt === null ? 0 : (race.total - race.emptyAt) * ev.mult; hero.run = { end: short > ev.dist * .04 ? 'empty' : race.energy > .12 && race.plan.pace !== 'all' ? 'left' : 'even', talk: Math.sign(race.talk) }; }
   const pts = ev.relay ? (k.finals ? FINAL_POINTS.map(p => p * 2) : DUAL_RELAY) : k.finals ? FINAL_POINTS : DUAL_POINTS; let won = 0;
   rows.forEach((x, i) => { const p = i < (k.finals ? 16 : 8) ? pts[i] || 0 : 0; x.pts = p; m.scores[x.school] = (m.scores[x.school] || 0) + p; if (x.school === t.name) won += p; });
   for (const x of rows) if (x.me !== undefined) {
@@ -250,19 +271,76 @@ function finishEvent(t, race) {
     if (medal) t.medals[x.place - 1]++;
     for (const i of list) { const c = t.roster[i]; tire(t, i, m); C.addXp(c, x.place === 1 ? 10 : x.place <= 3 ? 7 : 4); c.conf = clamp(c.conf + (x.place === 1 ? 4 : x.place <= 3 ? 2 : x.pb ? 2 : x.place > 8 ? -2 : -.5) + (x.pb ? 1 : 0), 0, 100); if (medal) c.medals[x.place - 1]++; }
   }
-  m.log.push({ id: ev.id, pts: won, rows: rows.filter((x, i) => i < 3 || x.me !== undefined).map(x => ({ name: x.name, school: x.school, mine: x.me !== undefined, place: x.place, time: x.time ?? x.prelim, pb: x.pb, cut: x.cut })) });
+  m.log.push({ id: ev.id, pts: won, rows: rows.filter((x, i) => i < 3 || x.me !== undefined).map(x => ({ name: x.name, school: x.school, mine: x.me !== undefined, place: x.place, time: x.time ?? x.prelim, pb: x.pb, cut: x.cut, pts: x.pts, miss: x.miss, run: x.run })) });
   m.heat = null; m.at++; return rows;
 }
 const table = (t, m) => Object.entries(m.scores).map(([name, pts]) => ({ name, pts, you: name === t.name, riv: name === rivalName(t) })).sort((a, b) => b.pts - a.pts || (b.you ? 1 : 0) - (a.you ? 1 : 0));
 function endMeet(t) {
   const m = t.meet, rows = table(t, m), place = rows.findIndex(r => r.you) + 1, won = place === 1;
-  const res = { week: t.week, kind: m.kind, name: m.name, place, of: rows.length, us: m.scores[t.name], them: m.kind === 'dual' ? m.scores[m.vs] : null, won };
+  const res = { week: t.week, kind: m.kind, name: m.name, place, of: rows.length, us: m.scores[t.name], them: m.kind === 'dual' ? m.scores[m.vs] : null, won,
+    swims: m.log.flatMap(l => l.rows.filter(r => r.mine).map(r => ({ id: l.id, who: r.name, place: r.place, time: Math.round(r.time * 1e4) / 1e4, pb: r.pb, cut: r.cut, pts: r.pts, miss: r.miss, run: r.run }))) };
   t.results.push(res);
   if (m.kind === 'dual') { t.duals[won ? 0 : 1]++; for (const c of t.roster) c.conf = clamp(c.conf + (won ? 4 : -3), 0, 100); t.prestige += won ? .8 : 0; }
   if (m.kind === 'conf') { if (won) t.titles++; t.prestige += [16, 11, 8, 5, 3, 1, -1, -3][place - 1]; }
   if (m.kind === 'nats') t.prestige += Math.min(20, res.us / 6);
   for (const c of t.roster) C.morning(c);
   nextWeek(t); return res;
+}
+
+/* ---------- Looking back ----------
+   One finished season, small enough to keep: results, every swim, everyone's curves, and what a coach should take from it. */
+const round = n => Math.round(n * 10) / 10;
+function book(t) {
+  const swimmers = t.roster.map(c => ({ name: c.name, year: c.year, kind: C.kind(c), group: c.group, fiber: c.fiber, v: C.verdict(c, CONF), from: Object.assign({}, c.from), to: Object.assign({}, c.stats),
+    log: c.log.map(d => ({ week: d.week, what: d.what, fit: round(d.fit), form: round(d.form), fat: round(d.fat) })) }));
+  const b = { season: t.season, duals: t.duals.slice(), meets: t.results.map(r => Object.assign({}, r)), swimmers };
+  return Object.assign(b, lessons(t, b));
+}
+const some = (a, n) => { const l = a.slice(0, n), more = a.length - l.length; if (more) l.push(more + ' more'); return l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || ''; };
+const evLabel = id => { const e = S.evById(id); return e.relay ? e.name.toLowerCase() : e.dist + ' ' + (e.stroke === 'Individual Medley' ? 'IM' : e.stroke.toLowerCase()); };
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+function lessons(t, b) {
+  const fix = [], good = [], n = b.swimmers.length, is = w => b.swimmers.filter(s => s.v.word === w), names = l => some(l.map(s => s.name), 3);
+  const conf = b.meets.find(r => r.kind === 'conf'), nats = b.meets.find(r => r.kind === 'nats'), swims = conf && conf.swims || [], solo = swims.filter(s => !S.evById(s.id).relay);
+  // The taper
+  const tired = is('Too tired'), lost = is('Lost fitness'), on = b.swimmers.filter(s => s.v.on).length;
+  if (tired.length > 1) fix.push(`${tired.length} of ${n} raced conference on tired legs: ${names(tired)}. Go light a week sooner, and drop threshold, VO2 and heavy lifting before that.`);
+  if (lost.length > 1) fix.push(`${lost.length} of ${n} were past their best by conference: ${names(lost)}. The rest began too early, or the work stopped changing.`);
+  if (on >= n * .7) good.push(`The taper worked. ${on} of ${n} were at their best for conference.`);
+  // Training
+  const weeks = s => s.log.filter(d => d.week && d.week <= CONF), sick = b.swimmers.map(s => [s, weeks(s).filter(d => d.what === 'Sick').length]).filter(x => x[1]).sort((a, z) => z[1] - a[1]), days = sick.reduce((a, x) => a + x[1], 0);
+  if (days > n) fix.push(`Illness cost ${plural(days, 'training week')} across the team. ${sick[0][0].name} missed the most, with ${sick[0][1]}. Go easy the week after a meet or the training trip, when fatigue has piled up.`);
+  else if (days <= n * .2) good.push(days ? `Almost nobody got sick: ${plural(days, 'week')} lost across the whole team.` : 'Nobody lost a week to illness.');
+  const same = Array.from({ length: CONF }, (_, i) => new Set(b.swimmers.map(s => (s.log[i + 1] || {}).what).filter(x => x && x !== 'Sick')).size < 2).filter(Boolean).length;
+  if (same > CONF * .8) fix.push('Everyone did the same training nearly all season. Splitting into groups gives sprinters and distance swimmers work that suits them.');
+  const off = b.swimmers.filter(s => Math.abs(C.ZONES.indexOf(s.group) - C.ZONES.indexOf(C.AIM[s.fiber])) > 1);
+  if (off.length && same <= CONF * .8) fix.push(`${names(off)} trained in a group that does not suit ${off.length > 1 ? 'their muscle types' : 'their muscle type'}.`);
+  // Racing
+  const close = l => l.filter(s => s.miss && s.miss.by >= 0 && s.miss.by < S.evById(s.id).par * (s.miss.what === 'win' ? .003 : .004)).sort((a, z) => a.miss.by / S.evById(a.id).par - z.miss.by / S.evById(z.id).par);
+  const what = { final: 'missed the A final', score: 'missed scoring', win: 'missed winning' }, near = close(swims.concat(nats && nats.swims || []));
+  if (near.length) fix.push(`Close ones at the championships: ${near.slice(0, 3).map(s => `${s.who} ${what[s.miss.what]} in the ${evLabel(s.id)} by ${Math.max(.01, s.miss.by).toFixed(2)}`).join('; ')}.`);
+  for (const r of b.meets.filter(r => r.kind === 'dual' && !r.won && r.them - r.us <= 20).sort((a, z) => (a.them - a.us) - (z.them - z.us)).slice(0, 1)) {
+    const d = r.them - r.us, relay = (r.swims || []).find(s => S.evById(s.id).relay && s.place === 2);
+    fix.push(`You lost ${r.name} by ${plural(d, 'point')}.${relay && d < 14 ? ` Winning the ${evLabel(relay.id)} would have turned it: a relay swings 14 points.` : ' Look for events where a third entry could pick up a point or two.'}`);
+  }
+  const runs = b.meets.flatMap(r => (r.swims || []).map(s => s.run).filter(Boolean)), rate = f => runs.filter(f).length;
+  if (runs.length >= 3) {
+    const empty = rate(r => r.end === 'empty'), left = rate(r => r.end === 'left'), even = rate(r => r.end === 'even'), bad = rate(r => r.talk < 0), of = `of the ${runs.length} solo races you coached`;
+    if (empty / runs.length >= .35) fix.push(`They ran out of energy in ${empty} ${of}. Make the move later, or bring them in fresher.`);
+    if (left / runs.length >= .35) fix.push(`They finished with energy to spare in ${left} ${of}. Let them go sooner.`);
+    if (even / runs.length >= .6) good.push(`Your pacing was right in ${even} ${of}.`);
+    if (bad / runs.length >= .35) fix.push(`Your last words backfired in ${bad} ${of}. Calm works on a nervous swimmer, and fire needs some confidence to land on.`);
+  }
+  // Where the points came from
+  if (solo.length) {
+    const by = S.STROKES.map(k => [k, solo.filter(s => S.evById(s.id).stroke === k).reduce((a, s) => a + (s.pts || 0), 0) / S.EVENTS.filter(e => e.stroke === k && KINDS.conf.events.includes(e.id)).length]).sort((a, z) => z[1] - a[1]), word = k => (k === 'Individual Medley' ? 'IM' : k.toLowerCase()), low = by[by.length - 1];
+    if (low[1] < by[0][1] * .4) fix.push(`Only ${plural(Math.round(low[1]), 'point')} an event in ${word(low[0])} at conference, against ${Math.round(by[0][1])} in ${word(by[0][0])}. Keep that in mind when you sign recruits.`);
+    if (by[0][1] > 0) good.push(`${by[0][0] === 'Individual Medley' ? 'IM' : by[0][0]} was your best stroke at conference, at ${plural(Math.round(by[0][1]), 'point')} an event.`);
+    const pb = solo.filter(s => s.pb).length; if (pb / solo.length >= .5) good.push(`${pb} of ${solo.length} individual swims at conference were best times.`);
+  }
+  const grew = b.swimmers.map(s => [s, C.STATS.reduce((a, k) => a + s.to[k] - s.from[k], 0)]).sort((a, z) => z[1] - a[1])[0]; if (grew && grew[1] > .5) good.push(`${grew[0].name} improved the most from September.`);
+  if (!fix.length) fix.push('Nothing stands out. Better recruits are the next step.');
+  return { fix, good };
 }
 
 /* ---------- Off-season ---------- */
@@ -279,7 +357,8 @@ function scout(t) {
 }
 function endSeason(t) {
   const leaving = t.roster.filter(c => c.year >= YEARS), conf = t.results.find(r => r.kind === 'conf'), nats = t.results.find(r => r.kind === 'nats');
-  t.history.push({ season: t.season, duals: t.duals.slice(), conf: conf.place, nats: nats && nats.us ? nats.place : null, natPts: nats ? nats.us : 0 });
+  t.history.push({ season: t.season, duals: t.duals.slice(), conf: conf.place, nats: nats && nats.us ? nats.place : null, natPts: nats ? nats.us : 0, book: book(t) });
+  t.history.slice(0, -BOOKS).forEach(h => { delete h.book; });
   t.alumni.push(...leaving.map(c => ({ name: c.name, medals: c.medals, season: t.season })));
   t.roster = t.roster.filter(c => c.year < YEARS); t.roster.forEach(c => C.summer(c, c.log.length > CONF ? CONF : 0)); t.left = leaving.map(c => c.name); t.open = SIZE - t.roster.length;
   t.prestige = clamp(t.prestige * .88, 0, 100); t.season++; t.week = 1; t.results = []; t.duals = [0, 0]; t.seen = []; t.stories = []; t.meet = null;
@@ -289,7 +368,7 @@ function endSeason(t) {
 }
 function sign(t, k) { const c = t.recruits.splice(k, 1)[0]; t.roster.push(c); if (--t.open > 0) return c; t.recruits = null; t.phase = 'week'; return c; }
 
-const api = { SIZE, YEARS, WEEKS, INVITE, CONF, NATS, NOTES, KINDS, GROUPS, MAX_SOLO, MAX_RELAY, monday, phase, newTeam, upgrade, rivalName, meetAt, nextMeet, qualified, active, groupOf, planFor, suggest, runWeek, choose, lineup, blocked, soloCount, relayCount,
+const api = { HOME, BOOKS, cleanName, rename, book, evLabel, SIZE, YEARS, WEEKS, INVITE, CONF, NATS, NOTES, KINDS, GROUPS, MAX_SOLO, MAX_RELAY, monday, phase, newTeam, upgrade, rivalName, meetAt, nextMeet, qualified, active, groupOf, planFor, suggest, runWeek, choose, lineup, blocked, soloCount, relayCount,
   eventNow, meetDone, prepare, coachable, raceFor, finishEvent, table, endMeet, cutTime, endSeason, sign, bestEvents };
 if (node) module.exports = api; else root.Team = api;
 })(typeof self !== 'undefined' ? self : this);
