@@ -8,14 +8,6 @@ A 3D swimming RPG that runs in the browser. You coach a college team of ten from
 
 I swam Division I at Notre Dame, so the training model follows how swimmers actually train and taper. It began in 2023 as Terminal Swimmer, a text game I wrote in Python. That version is still here as `Swimming.py`.
 
-## Run it locally
-
-Clone the repo and open `index.html` in a modern browser. There is nothing to install or build. The typefaces in `fonts/` are Barlow and Barlow Condensed (SIL Open Font License).
-
-```bash
-git clone https://github.com/dstew4/Swimming-RPG.git
-```
-
 ## Controls
 
 Everything is menus. While a race plays you can change how you watch it, not what happens.
@@ -99,4 +91,6 @@ Run the tests with `node --test tests/*.test.js`.
 
 ## License
 
-MIT. `vendor/three.min.js` is three.js r160, also MIT (`vendor/three.LICENSE`). The body in `body.js` is made from [MakeHuman](https://github.com/makehumancommunity/makehuman) assets, which are CC0.
+Copyright (c) 2023-2026 David C. Stewart. All rights reserved. You can play the game and share the link. Copying, hosting, modifying or reusing any of it needs written permission. See `LICENSE`.
+
+Third-party parts keep their own licenses: `vendor/three.min.js` is three.js r160, MIT (`vendor/three.LICENSE`). The body in `body.js` is made from [MakeHuman](https://github.com/makehumancommunity/makehuman) assets, which are CC0. The typefaces in `fonts/` are Barlow and Barlow Condensed (SIL Open Font License).

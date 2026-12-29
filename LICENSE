@@ -1,21 +1,35 @@
-MIT License
+Swimming RPG
+Copyright (c) 2023-2026 David C. Stewart. All rights reserved.
 
-Copyright (c) 2023 David C. Stewart
+This is not open source software. The source is visible so the game can run in
+a browser. Being able to see it does not give you a license to use it.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+You may play the game in your browser at the address the author publishes, and
+share a link to it.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Without written permission from the copyright holder, you may not:
 
-THE SOFTWARE IS PROVIDED "AS IS," WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+1. copy, host, mirror, republish or distribute the game or any part of it;
+2. modify it, translate it, port it or make a derivative work from it;
+3. sell it, license it or use it commercially;
+4. reuse its code, text, visual design, characters, story events or data in
+   another product; or
+5. use any part of it to train, fine-tune or test a machine learning model.
+
+Nothing here limits rights you have by law, such as fair use, or the rights
+GitHub's Terms of Service give its users to view and fork a public repository
+within GitHub.
+
+THIRD-PARTY MATERIAL. This license does not cover, and claims no rights in:
+
+- three.js (vendor/three.min.js), MIT License, see vendor/three.LICENSE
+- Barlow and Barlow Condensed (fonts/), SIL Open Font License 1.1, see
+  fonts/LICENSE.txt
+- MakeHuman assets used to build body.js, CC0
+
+EARLIER VERSIONS. Versions published before December 29, 2026 were released
+under the MIT License. That license still applies to those versions. It does
+not apply to this version or later ones.
+
+THE GAME IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
+THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY CLAIM OR DAMAGES ARISING FROM ITS USE.
