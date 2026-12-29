@@ -84,7 +84,7 @@ function rename(t, name) {
 function upgrade(old, name) {
   if (old.v === 2) return old;
   const list = (old.roster || [old]).map((c, i) => { const n = C.newSwimmer({ name: c.name, specialty: c.specialty, fiber: c.fiber, year: Math.min(YEARS, c.year || 1), look: c.look, talent: c.talent }); Object.assign(n.stats, c.stats); return Object.assign(C.fresh(n), { xp: c.xp || 0, level: c.level || 1, points: c.points || 0, perks: c.perks || [], medals: c.medals || [0, 0, 0] }); });
-  const t = newTeam(old.roster ? old.name : name || HOME, list[0]);
+  const t = newTeam(cleanName(old.roster ? old.name : name || old.team), list[0]);
   for (const c of list.slice(1)) { let i = t.roster.findIndex(x => !list.includes(x) && x.specialty === c.specialty); if (i < 0) i = t.roster.findIndex(x => !list.includes(x)); t.roster[i] = c; }
   if (old.roster) Object.assign(t, { titles: old.titles || 0, medals: old.medals, alumni: (old.alumni || []).map(a => Object.assign({}, a)) });
   else t.medals = (old.medals || [0, 0, 0]).slice();
