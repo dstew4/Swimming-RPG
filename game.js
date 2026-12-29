@@ -51,6 +51,7 @@ function wash(dur, vol, freq) {
 /* ---------- Race ---------- */
 let G = null, paused = false;
 function startRace(o) {                   // {event, level, stats, specialty, fatigue, plan, name, look, title, done}
+  stage = next3d = null;
   audio(); ui.innerHTML = ''; paused = false;
   const race = o.legs ? new S.Relay(o) : new S.Race(o);
   G = { o, race, mode: 'intro', t: 0, wait: 0, cyc: 0, crouch: 0, turnTotal: 1, line: talkLine(race), lineFor: 99, split: '', hurt: 0, touched: [], place: 9, pace: new S.Rival(race.ev, race.ev.par, 0, ''), boardAt: 0 };
@@ -154,13 +155,13 @@ function board(force) {
   const r = G.race, rows = r.standings(), top = rows[0], v = r.base; leader = top.lane;
   const list = rows.map((x, i) => ({ you: x.you, mate: x.mate, riv: x.nemesis, name: x.you ? G.o.name : x.name,
     right: x.dq ? 'DQ' : x.done ? S.formatTime(x.time) : i === 0 ? (r.t > 1 ? 'Leader' : '') : r.t > 1 ? '+' + ((top.d - x.d) / v * r.ev.mult).toFixed(1) : '' }));
-  $('board').innerHTML = list.map((x, i) => `<li class="${x.you ? 'you' : x.mate ? 'mate' : x.riv ? 'riv' : ''}"><b>${i + 1}</b><span>${esc(x.name)}</span><em style="font-style:normal">${x.right}</em></li>`).join('');
+  $('board').innerHTML = list.map((x, i) => `<li class="${x.you ? 'you' : x.mate ? 'mate' : x.riv ? 'riv' : ''}"><b>${i + 1}</b><span>${esc(x.name)}</span><em>${x.right}</em></li>`).join('');
   world.drawBoard(evName(r.ev).toUpperCase() + '   ' + S.formatTime(r.clock), list);
 }
 const text = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
 function hud() {
   const r = G.race, live = G.mode === 'race' || G.mode === 'finish', going = live && r.d > 0;
-  text('clock', S.formatTime(live ? r.clock : 0));
+  $('hud').dataset.mode = G.mode; text('clock', S.formatTime(live ? r.clock : 0));
   text('lapinfo', Math.min(r.ev.dist, Math.floor(r.d * r.ev.mult)) + ' of ' + r.ev.dist + ' yd' + (r.ev.stroke === 'Individual Medley' || r.ev.relay ? ', ' + r.stroke.toLowerCase() : ''));
   const who = G.o.names ? G.o.names[r.legIndex] + ', ' + r.stroke.toLowerCase() : null;
   text('hint', G.lineFor > 0 ? G.line : r.finish !== null ? 'Done' : who ? who : { all: 'Holding nothing back', easy: r.gear === 1 ? 'Relaxed, as planned' : 'Building home', steady: 'Holding the pace', late: r.gear === 3 ? 'Everything they have' : 'Waiting for the last fifth', half: r.gear === 3 ? 'Everything they have' : 'Waiting for halfway' }[r.plan.pace]);
@@ -170,15 +171,25 @@ function hud() {
   text('gap', !going || !them || r.finish !== null ? '-' : Math.abs(gap) < .25 ? 'Level' : Math.abs(gap).toFixed(1) + ' yd ' + (gap > 0 ? 'back' : 'up'));
 }
 function endRace() { const g = G; G = null; $('hud').hidden = true; world.pace.visible = false; world.hype.value = .2; world.drawBoard('SWIMMING RPG', []); g.o.done(g.race); }
-function clearPool() { world.clear(); }
+function clearPool() { if (!stage) world.clear(); }
 
 /* ---------- Menus ---------- */
 const actions = {};
+/* Who is standing behind the menu: the team on the blocks, or one swimmer up close. A screen names them just before it is drawn. */
+let stage = null, next3d = null;
+const FREE = { d: 0, lengths: 1, state: 'set', stroke: 'Freestyle', crouch: 0, leave: Infinity, hold: null };
+function onStage(mode, looks) { next3d = { mode, looks, key: mode + JSON.stringify(looks) }; }
+function setStage() {
+  const s = next3d; next3d = null; if ((s && s.key) === (stage && stage.key)) return; stage = s; world.clear(); if (!s) return;
+  const lanes = s.mode === 'solo' ? [4] : s.looks.length === 4 ? [3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 7, 8];
+  s.lanes = lanes.slice(0, s.looks.length); s.lanes.forEach((l, i) => { const x = s.looks[i]; world.actor(l, 0).recolor({ skin: x.skin, cap: x.cap, suit: 0x062b3f, build: x.build ?? (i * .37) % 1 }); });
+}
 function show(html, cls, acts) {
   // Picking an option redraws the same screen: stay where the player was.
   const id = (html.match(/<h2>(.*?)<\/h2>/) || [])[1], top = id && id === show.last ? ui.scrollTop : 0; show.last = id;
   for (const k in actions) delete actions[k]; Object.assign(actions, acts);
-  ui.innerHTML = `<section class="${cls || ''}">${html}</section>`; ui.scrollTop = top;
+  const same = id && id === show.kept; show.kept = id; if (!G) setStage();
+  ui.innerHTML = `<section class="${cls || ''}${same ? ' same' : ''}">${html}</section>`; ui.scrollTop = top;
 }
 ui.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; audio(); tone(660, .05, .08, 'triangle'); const [k, v, w] = b.dataset.a.split(':'); actions[k] && actions[k](v, w); });
 const btn = (a, t, alt) => `<button class="btn${alt ? ' alt' : ''}" data-a="${a}">${t}</button>`;
@@ -207,8 +218,8 @@ function tiredWhy(t, c) {
 }
 
 function home() {
-  clearPool(); const c = save.team; world.banner(c ? c.name : 'SWIMMING RPG');
-  show(`<h1>Swimming<br>RPG</h1><p class="lead">You are the coach. September to March, ten swimmers, short course yards.</p>
+  clearPool(); const c = save.team; world.banner(c ? c.name : 'SWIMMING RPG'); if (c && c.roster.length > 7) onStage('team', c.roster.slice(0, 8).map(x => x.look));
+  show(`<h1>Swimming<br>RPG</h1><p class="lead">${c ? `${esc(c.name)}<br>Season ${c.season}, week ${c.week}` : 'You are the coach. Ten swimmers, one season, September to March.'}</p>
     <div class="row">${c ? btn('go', 'Continue season') : ''}${btn('new', 'New team', !!c)}${btn('quick', 'Quick race', true)}${btn('help', 'How it works', true)}</div>`, 'bare',
   { go: hub, new: () => (c ? confirmNew() : create()), quick, help: () => help(home) });
 }
@@ -234,6 +245,7 @@ function help(back) {
 function create(d) {
   d = d || { team: T.HOME, name: '', specialty: 'Freestyle', fiber: 'combo', skin: LOOKS.skin[1], cap: LOOKS.cap[1] };
   const keep = () => { d.name = $('nm').value; d.team = $('tm').value; }, set = k => v => { keep(); d[k] = LOOKS[k] ? LOOKS[k][v] : v; create(d); };
+  onStage('solo', [{ skin: d.skin, cap: d.cap, build: .5 }]);
   show(`<h2>Your team</h2><label class="f" for="tm">Team name</label><input type="text" id="tm" maxlength="24" autocomplete="off" value="${esc(d.team)}" placeholder="${T.HOME}">
     <h3>Your first recruit</h3><p>Nine teammates are already here. This freshman is yours from day one.</p><label class="f" for="nm">Name</label><input type="text" id="nm" maxlength="16" autocomplete="off" value="${esc(d.name)}" placeholder="Rookie">
     <h3>Specialty</h3>${pick('specialty', S.STROKES.map(s => [s, s]), d.specialty)}
@@ -260,15 +272,16 @@ function hub() {
   const next = T.nextMeet(t), away = next ? next.week - t.week : 0, note = T.NOTES[t.week], live = t.roster.filter(c => T.active(t, c)), perks = t.roster.filter(c => C.perkOffer(c)).length;
   const keys = t.split ? T.GROUPS.map(g => g[0]).filter(g => live.some(c => c.group === g)) : ['all'];
   const strip = Array.from({ length: T.WEEKS }, (_, i) => { const m = T.meetAt(t, i + 1); return `<i class="${m ? m.kind : ''}${i + 1 < t.week ? ' past' : i + 1 === t.week ? ' now' : ''}"></i>`; }).join('');
-  show(`<div class="top"><h2>${esc(t.name)}</h2><div class="links"><button data-a="cal">Calendar</button><button data-a="team">Team</button><button data-a="home">Menu</button></div></div>
-    <p class="when"><b>Week ${t.week}, ${dates(t, t.week)}.</b> ${T.phase(t.week)}. ${next ? (away ? `Next meet: ${esc(next.name)} in ${away} week${away === 1 ? '' : 's'}.` : `<b>Meet this week: ${esc(next.name)}.</b>`) : ''}</p>
+  onStage('team', live.slice(0, 8).map(x => x.look));
+  show(`<div class="links"><button data-a="cal">Calendar</button><button data-a="team">Team</button><button data-a="home">Menu</button></div>
+    <div class="mast"><div><h2>${esc(t.name)}</h2><p>Week ${t.week}, ${dates(t, t.week)}. ${T.phase(t.week)}.</p></div>${next ? `<div class="count">${away ? `<b>${away}</b><span>week${away === 1 ? '' : 's'}<br>${esc(next.name)}</span>` : `<span><strong>Meet week</strong><br>${esc(next.name)}</span>`}</div>` : ''}</div>
     <div class="season" aria-hidden="true">${strip}</div>${note && note.note ? `<p class="flag"><b>${note.name}.</b> ${note.note}</p>` : ''}
     <h3>Training</h3>${pick('split', [['0', 'Everyone together'], ['1', 'Training groups']], t.split ? '1' : '0')}
     <div class="cards plans">${keys.map(g => { const p = t.plans[g], who = live.filter(c => g === 'all' || c.group === g);
       return `<div class="group${t.split && t.deck === g ? ' eyes' : ''}"><button class="card" data-a="plan:${g}"><strong>${g === 'all' ? 'Whole team' : GROUP[g]}</strong><span class="kind">Change</span><span class="nt">${C.WORK[p.work].name}. ${C.board(p, t.week, false, g).yards.toLocaleString('en-US')} yards. ${C.LIFT[p.lift].name}.</span><span class="nt">${g === 'all' ? '' : who.map(first).join(', ')}</span></button>${t.split ? `<button class="eye" data-a="deck:${g}" aria-pressed="${t.deck === g}">${t.deck === g ? 'You are on deck here' : 'Coach this group'}</button>` : ''}</div>`; }).join('')}</div>
-    <h3>Monday morning</h3><table class="log team"><tr><th>Swimmer</th><th>Pulse</th><th>Legs</th><th>Mood</th><th>Test set</th></tr>${live.map(c => { const x = c.tests[c.tests.length - 1], fresh = x && x.week === t.week - 1;
-      return `<tr><td><button class="nm" data-a="who:${t.roster.indexOf(c)}">${esc(c.name)}</button><small>${CLS[c.year]}, ${C.kind(c).replace(/^[SMD]/, x => x.toLowerCase())}${wrongGroup(t, c) ? `, <b>in ${GROUP[c.group].toLowerCase()} group</b>` : ''}${C.perkOffer(c) ? ', <b>perk ready</b>' : ''}</small></td><td>${c.signs.pulse}</td><td>${c.bed ? 'Sick' : c.signs.legs}${!c.bed && c.fatigue > 27 && C.causes(c.load).length ? `<small>${LOAD[C.causes(c.load)[0][0]].toLowerCase()}</small>` : ''}</td><td>${c.signs.mood}</td><td>${fresh ? S.formatTime(x.time) + `<small>${x.diff === null ? C.TEST[x.kind] : (x.diff < 0 ? '−' : '+') + Math.abs(x.diff).toFixed(2)}</small>` : ''}</td></tr>`; }).join('')}</table>
-    <div class="row">${btn('go', away || !next ? 'Run the week' : 'Train, then race')}${away > 1 ? btn('jump', 'Repeat to meet week', true) : ''}${perks ? btn('perks', `Perks (${perks})`, true) : ''}</div>`, 'wide hub',
+    <div class="lanehead"><h3>Monday morning</h3><span>Fresher legs swim further right</span></div>${live.map(c => { const x = c.tests[c.tests.length - 1], fresh = x && x.week === t.week - 1, at = c.bed ? 0 : { Springy: 1, Good: .76, Tired: .5, Heavy: .25, Dead: .05 }[c.signs.legs], why = !c.bed && c.fatigue > 27 && C.causes(c.load).length ? LOAD[C.causes(c.load)[0][0]].toLowerCase() : '';
+      return `<button class="lane" data-a="who:${t.roster.indexOf(c)}"><span><strong>${esc(c.name)}</strong><small>${C.perkOffer(c) ? '<b>Perk ready</b>' : wrongGroup(t, c) ? `<b>In ${GROUP[c.group].toLowerCase()} group</b>` : `${CLS[c.year]}, ${C.kind(c).replace(/^[SMD]/, x => x.toLowerCase())}`}</small></span><span class="water ${at > .5 ? 'l' : 'r'}" style="--at:${at};--cap:${c.look.cap}"><i></i><em>${c.bed ? 'Sick' : c.signs.legs}</em></span><span class="m">${c.signs.mood}<small>${fresh && x.diff !== null ? `<span class="${x.diff < 0 ? 'fast' : 'slow'}">${(x.diff < 0 ? '−' : '+') + Math.abs(x.diff).toFixed(2)}</span>` : why ? why : 'Pulse ' + c.signs.pulse}</small></span></button>`; }).join('')}
+    <div class="row">${btn('go', away || !next ? 'Run the week' : 'Train, then race')}${away > 1 ? btn('jump', 'To meet week', true) : ''}${perks ? btn('perks', `Perks (${perks})`, true) : ''}</div>`, 'wide hub',
   { home, cal: calendar, team: teamPage, who: i => profile(+i), perks: allPerks, plan: planner, split: v => { t.split = v === '1'; hub(); }, deck: g => { t.deck = g; hub(); },
     go: () => { T.runWeek(t); hub(); },
     /* Stops early for anything that needs a decision. */
@@ -294,19 +307,19 @@ function renameTeam() {
   show(`<h2>Team name</h2><label class="f" for="tm">Name</label><input type="text" id="tm" maxlength="24" autocomplete="off" value="${esc(t.name)}" placeholder="${T.HOME}"><div class="row">${btn('ok', 'Save')}${btn('back', 'Cancel', true)}</div>`, '', { back: teamPage, ok: () => { T.rename(t, $('tm').value); store(); world.banner(t.name); teamPage(); } });
 }
 function story() {
-  const t = save.team, { who, id } = t.stories[0], c = t.roster.find(x => x.name === who), s = C.STORY.find(x => x.id === id), star = t.conf[0].roster[0].name;
+  const t = save.team, { who, id } = t.stories[0], c = t.roster.find(x => x.name === who), s = C.STORY.find(x => x.id === id), star = t.conf[0].roster[0].name; onStage('solo', [c.look]);
   const fill = x => x.replace(/\{rival\}/g, star).replace(/\{name\}/g, () => esc(c.name)), foot = o => (Array.isArray(o[1]) ? '<em>Could go either way</em>' : xpTag(o[1]));
   show(`<h2>${fill(s.title)}</h2><p>${fill(s.text)}</p>${signs(c)}<div class="cards one">${card('pick:a', fill(s.a[0]), '', foot(s.a))}${card('pick:b', fill(s.b[0]), '', foot(s.b))}</div>`, '',
-  { pick: side => { const r = T.choose(t, side); store(); show(`<h2>${fill(s.title)}</h2><p>${fill(r.text)}</p>${r.effect.xp ? `<p class="tags">${xpTag(r.effect)}</p>` : ''}<div class="row">${btn('ok', 'Next')}</div>`, '', { ok: hub }); } });
+  { pick: side => { const r = T.choose(t, side); store(); onStage('solo', [c.look]); show(`<h2>${fill(s.title)}</h2><p>${fill(r.text)}</p>${r.effect.xp ? `<p class="tags">${xpTag(r.effect)}</p>` : ''}<div class="row">${btn('ok', 'Next')}</div>`, '', { ok: hub }); } });
 }
 function allPerks() {
   const t = save.team, c = t.roster.find(x => C.perkOffer(x)); if (!c) return hub();
-  tone(880, .5, .12, 'triangle');
+  tone(880, .5, .12, 'triangle'); onStage('solo', [c.look]);
   show(`<h2>Level up</h2><p>${esc(c.name)}, ${CLASS[c.year].toLowerCase()}, ${STROKE(c.specialty).toLowerCase()}, ${GROUP[c.group].toLowerCase()} group. Choose a perk. It lasts until they graduate.</p><div class="cards one">${C.perkOffer(c).map(p => card('perk:' + p, C.PERKS[p].name, C.PERKS[p].note)).join('')}</div><div class="row">${btn('later', 'Later', true)}</div>`, '',
     { perk: p => { C.takePerk(c, p); store(); allPerks(); }, later: hub });
 }
 function profile(i) {
-  const t = save.team, c = t.roster[i], best = S.EVENTS.filter(e => c.best[e.id]);
+  const t = save.team, c = t.roster[i], best = S.EVENTS.filter(e => c.best[e.id]); onStage('solo', [c.look]);
   show(`<div class="top"><h2>${esc(c.name)}</h2>${badge(c)}</div><p><strong>${C.kind(c)}</strong>, ${CLASS[c.year].toLowerCase()}. ${shape(c)}. Medals: ${medalText(c.medals)}.</p>${signs(c)}
     <h3>What kind of swimmer</h3><dl><dt>Best events</dt><dd>${T.bestEvents(t, c, 3).map(short).join(', ')}, says the assistant</dd><dt>${FIBER[c.fiber]}</dt><dd>${C.RESPONDS[c.fiber]}</dd>${c.last ? `<dt>Last season</dt><dd>${c.last.word}. ${c.last.why}</dd>` : ''}</dl>
     <h3>Why they feel this way</h3>${tiredWhy(t, c)}
@@ -332,7 +345,7 @@ function lineup() {
   clearPool(); const t = save.team, m = t.meet, k = T.KINDS[m.kind]; store();
   const text = m.kind === 'dual' ? `${m.home ? 'At home' : 'On the road'} against ${esc(m.vs)}. They will not be rested either.` : m.kind === 'invite' ? 'The halfway point. Three days, prelims and finals, and a first real look at where you stand.' : m.kind === 'conf' ? 'Four days. Everything since September was for this.' : 'Only the swimmers who made a cut are here.';
   show(`<h2>${esc(m.name)}</h2><p>${text} The assistant has filled in a lineup. Tap an event to change it. Nobody swims more than ${T.MAX_SOLO} individual events.</p>
-    <table class="log">${k.events.map((id, i) => `<tr><td>${i + 1}</td><td><button class="nm" data-a="ev:${id}">${evName(evById(id))}</button></td><td>${entrants(t, m, id) || 'No entry'}</td></tr>`).join('')}</table>
+    ${k.events.map((id, i) => `<button class="ln" data-a="ev:${id}"><b>${i + 1}</b><strong>${evName(evById(id))}</strong><span>${entrants(t, m, id) || 'No entry'}</span></button>`).join('')}
     <div class="row">${btn('go', 'Start the meet')}</div>`, 'wide', { ev: id => entry(id), go: () => { m.started = true; store(); meet(); } });
 }
 function entry(id, slot) {
@@ -345,18 +358,19 @@ function entry(id, slot) {
       if (relay) { const at = l.indexOf(i); if (at >= 0) l[at] = l[n]; l[n] = i; } else if (l.includes(i)) l.splice(l.indexOf(i), 1); else l.push(i);
       store(); entry(id, slot); } });
 }
-const scoreboard = (t, m) => { const rows = T.table(t, m), show = rows.filter((r, i) => i < 8 || r.you); return `<table class="log">${show.map(r => `<tr class="${r.you ? 'you' : r.riv ? 'riv' : ''}"><td>${rows.indexOf(r) + 1}</td><td>${esc(r.name)}</td><td>${r.pts}</td></tr>`).join('')}</table>`; };
+const scoreboard = (t, m) => { const rows = T.table(t, m); if (rows.length === 2) return `<div class="score">${rows.slice().sort((a, b) => !!b.you - !!a.you).map(r => `<div class="${r.you ? 'you' : ''}"><span>${esc(r.name)}</span><b>${r.pts}</b></div>`).join('')}</div>`; const show = rows.filter((r, i) => i < 8 || r.you); return `<table class="log">${show.map(r => `<tr class="${r.you ? 'you' : r.riv ? 'riv' : ''}"><td>${rows.indexOf(r) + 1}</td><td>${esc(r.name)}</td><td>${r.pts}</td></tr>`).join('')}</table>`; };
 const swims = l => `<table class="log">${l.rows.map(x => `<tr class="${x.mine ? 'you' : ''}"><td>${x.place}</td><td>${esc(x.name)}${x.mine || x.name === x.school ? '' : `<small>${esc(x.school)}</small>`}${x.pb || x.cut ? `<small>${[x.pb ? 'Best time' : '', x.cut ? 'National cut' : ''].filter(Boolean).join(', ')}</small>` : ''}</td><td>${S.formatTime(x.time)}</td></tr>`).join('')}</table>`;
 function meet() {
   clearPool(); const t = save.team, m = t.meet; if (T.meetDone(m)) return meetOver();
   const h = T.prepare(t), ev = evById(h.id), k = T.KINDS[m.kind], last = m.log[m.log.length - 1]; store();
   const mine = h.a.filter(x => x.me !== undefined), b = h.b.concat(h.out).filter(x => x.me !== undefined);
   const heat = x => { const c = Array.isArray(x.me) ? null : t.roster[x.me]; return card('coach:' + (c ? x.me : 'relay'), 'Coach ' + (c ? esc(c.name) : 'the relay'), c ? `${x.prelim ? `${ord(x.seed)} in prelims, ${S.formatTime(x.prelim)}. ` : ''}Pulse ${c.signs.pulse}. Legs ${c.signs.legs.toLowerCase()}. Mood ${c.signs.mood.toLowerCase()}.` : x.me.map(i => esc(t.roster[i].name)).join(', '), '', x.pb ? 'Best time' : ''); };
-  show(`<h2>${esc(m.name)}</h2><p>Event ${m.at + 1} of ${k.events.length}: <b>${evName(ev)}</b>${k.finals && !ev.relay ? '. Prelims are done' : ''}.</p>
+  { const who = (mine[0] && mine[0].me); if (who !== undefined) onStage('team', (Array.isArray(who) ? who : t.roster.map((_, i) => i).slice(0, 8)).map(i => t.roster[i].look)); }
+  show(`<div class="links"><button data-a="home">Menu</button></div><h2>${esc(m.name)}</h2>${m.kind === 'dual' ? scoreboard(t, m) : ''}<p class="evt"><small>Event ${m.at + 1} of ${k.events.length}${k.finals && !ev.relay ? '. Prelims are done' : ''}</small>${evName(ev)}</p>
     <div class="cards one">${mine.map(heat).join('') || `<p>${b.length ? 'Nobody in the A final.' : 'No entry in this event.'}</p>`}</div>
     ${b.length ? `<p style="margin-top:12px">${b.map(x => `${esc(x.name)}, ${ord(x.seed)} in ${S.formatTime(x.prelim)}${x.seed <= 16 ? ' (B final)' : ''}`).join('. ')}.</p>` : ''}
-    <div class="two"><div><h3>Score</h3>${scoreboard(t, m)}</div><div>${last ? `<h3>${evName(evById(last.id))}</h3>${swims(last)}` : ''}</div></div>
-    <div class="row">${btn('run', 'Let them swim')}${btn('rest', 'Finish the meet', true)}${btn('home', 'Menu', true)}</div>`, 'wide',
+    ${m.kind === 'dual' ? (last ? `<h3>Last event: ${evName(evById(last.id))}</h3>${swims(last)}` : '') : `<div class="two"><div><h3>Score</h3>${scoreboard(t, m)}</div><div>${last ? `<h3>${evName(evById(last.id))}</h3>${swims(last)}` : ''}</div></div>`}
+    <div class="row">${btn('run', 'Let them swim')}${btn('rest', 'Finish the meet', true)}</div>`, 'wide',
   { home, run: () => { T.finishEvent(t, null); store(); meet(); }, rest: () => { while (!T.meetDone(m)) T.finishEvent(t, null); store(); meet(); },
     coach: v => { const x = mine.find(y => (v === 'relay' ? Array.isArray(y.me) : String(y.me) === v)), who = x.me, people = Array.isArray(who) ? who.map(i => t.roster[i]) : t.roster[who];
       plan(ev, m.name, people, () => { const o = T.raceFor(t, who); store(); o.title = evName(ev); o.done = race => { const rows = T.finishEvent(t, race); store(); results(race, o, rows.find(r => r.lane === 4 && r.me !== undefined && r.time !== undefined), meet); }; startRace(o); }, meet); } });
@@ -364,13 +378,14 @@ function meet() {
 function meetOver() {
   const t = save.team, m = t.meet, rows = T.table(t, m), place = rows.findIndex(r => r.you) + 1, mine = m.log.filter(l => l.rows.some(r => r.mine)), cuts = m.log.flatMap(l => l.rows.filter(r => r.cut).map(r => `${esc(r.name)} in the ${evName(evById(l.id))}`));
   const head = m.kind === 'dual' ? (place === 1 ? 'Meet won' : 'Meet lost') : place === 1 ? (m.kind === 'conf' ? 'Conference champions' : m.kind === 'nats' ? 'National champions' : 'Invitational winners') : ord(place) + ' place';
-  show(`<h2>${head}</h2><p>${esc(m.name)}.${cuts.length ? ` National cuts: ${cuts.join(', ')}.` : ''}</p><div class="two"><div><h3>Final score</h3>${scoreboard(t, m)}</div>
+  show(`<h2>${head}</h2><p>${esc(m.name[0].toUpperCase() + m.name.slice(1))}.${cuts.length ? ` National cuts: ${cuts.join(', ')}.` : ''}</p><div class="two"><div><h3>Final score</h3>${scoreboard(t, m)}</div>
     <div><h3>Your swims</h3><table class="log">${mine.flatMap(l => l.rows.filter(r => r.mine).map(r => `<tr><td>${ord(r.place)}</td><td>${evById(l.id).relay ? evName(evById(l.id)) : esc(r.name) + `<small>${evName(evById(l.id))}${r.pb ? ', best time' : ''}</small>`}</td><td>${S.formatTime(r.time)}</td></tr>`)).join('')}</table></div></div>
     <div class="row">${btn('ok', 'Continue')}</div>`, 'wide', { ok: () => { T.endMeet(t); hub(); } });
 }
 /* The last thing a coach gets to do. c is the swimmer, an array for a relay, or null in a quick race. */
 function plan(ev, where, c, go, back) {
   const p = c ? save.team.plan : save.quick.plan, set = k => v => { p[k] = v; store(); plan(ev, where, c, go, back); }, opts = o => Object.entries(o).map(([k, x]) => [k, x.name, x.note]);
+  onStage(Array.isArray(c) ? 'team' : 'solo', c ? [].concat(c).map(x => x.look) : [{ skin: LOOKS.skin[1], cap: LOOKS.cap[1] }]);
   const read = Array.isArray(c) ? `<table class="log">${c.map((x, i) => `<tr><td>${esc(x.name)}</td><td>${evById(ev.legs[i]).stroke}</td><td>${x.signs.mood}, legs ${x.signs.legs.toLowerCase()}</td></tr>`).join('')}</table><p style="margin-top:10px">One plan for all four legs, and each of them hears the same words.</p>` : c ? signs(c) : '';
   show(`<h2>${evName(ev)}</h2><p>${esc(where[0].toUpperCase() + where.slice(1))}. ${c && !Array.isArray(c) ? `Set the plan for ${esc(c.name)}` : 'Set the plan'}. Once they are on the block, it is out of your hands.</p>${read}
     <h3>Pacing</h3>${pick('pace', opts(S.PACES), p.pace)}<h3>Focus</h3>${pick('focus', opts(S.FOCUS), p.focus)}<h3>Last words</h3>${pick('talk', opts(S.TALKS), p.talk)}
@@ -399,8 +414,9 @@ const splits = race => { const m = race.ev.mult, s = race.splits.filter((_, i) =
 /* me is the entry in the meet results, or null for a quick race. */
 function results(race, o, me, next) {
   const rows = race.results(), mine = rows.find(r => r.you), ev = race.ev, relay = !!ev.relay, sp = splits(race), slow = Math.max(...sp.map(s => s.t));
+  onStage(o.looks ? 'team' : 'solo', o.looks || [o.look]);
   const extra = me ? [me.pts ? `<em class="good">+${me.pts} points</em>` : '', me.pb ? '<em class="good">Best time</em>' : '', me.cut ? '<em class="lvl">National cut</em>' : ''].join('') : '';
-  show(`<h2>${evName(ev)}</h2><div class="big">${ord(mine.place)}</div><p>${S.formatTime(mine.time)}.</p>${extra ? `<p class="tags">${extra}</p>` : ''}
+  show(`<h2>${evName(ev)}</h2><div class="big${mine.place === 1 ? ' win' : ''}">${ord(mine.place)}</div><p>${S.formatTime(mine.time)}</p>${extra ? `<p class="tags">${extra}</p>` : ''}
     <div class="two"><table>${rows.map(r => `<tr class="${r.you ? 'you' : r.mate ? 'mate' : r.nemesis ? 'riv' : ''}"><td>${r.place}</td><td>${esc(r.you ? o.name : r.name)}</td><td>${S.formatTime(r.time)}</td></tr>`).join('')}</table>
     <div>${relay ? `<h3 style="margin-top:0">Legs</h3><table class="log">${race.legs.map((l, i) => `<tr><td>${esc(o.names[i])}</td><td>${legNote(l)}</td><td>${S.formatTime(l.finish)}</td></tr>`).join('')}</table>` : `<h3 style="margin-top:0">Debrief</h3>${debrief(race).map(t => `<p style="margin-bottom:8px">${t}</p>`).join('')}`}
     <p style="margin:10px 0 0">Plan: ${S.PACES[race.plan.pace].name}, ${S.FOCUS[race.plan.focus].name.toLowerCase()}, ${S.TALKS[race.plan.talk].name.toLowerCase()}.${relay ? '' : ` Reaction ${race.reaction.toFixed(2)}.`}</p>${sp.length > 1 && !relay ? '<h3>Splits</h3>' + sp.map(s => `<div class="stat" style="grid-template-columns:58px 1fr 64px"><span>${s.d}</span><div class="bar"><i style="width:${s.t / slow * 100}%"></i></div><b>${S.formatTime(s.t)}</b></div>`).join('') : ''}</div></div>
@@ -442,7 +458,7 @@ function meetPage(r, back) {
 function review(b, i, back) {
   i = +i || 0; const c = b.swimmers[i], L = c.log, names = { speed: 'Speed', endurance: 'Endurance', technique: 'Technique', walls: 'Walls' }, v = c.v, mine = b.meets.flatMap(r => (r.swims || []).filter(s => s.who === c.name).map(s => [r, s]));
   show(`<h2>The real curves</h2>${pick('see', b.swimmers.map((x, k) => [String(k), esc(x.name)]), String(i))}<p style="margin-top:14px"><strong>${esc(c.name)}, ${c.kind.replace(/^[SMD]/, x => x.toLowerCase())}: ${v.word.toLowerCase()}${v.on ? ' at conference' : ''}.</strong> ${v.why} Form is fitness with the tiredness taken off, and it is what they race with.</p>
-    <div class="legend"><span><i style="background:#0a78c2"></i>Fitness</span><span><i style="background:#7a3fb0"></i>Form</span><span><i style="background:#d8352a"></i>Fatigue</span></div>
+    <div class="legend"><span><i style="background:#4cc3ff"></i>Fitness</span><span><i style="background:#d0a6ff"></i>Form</span><span><i style="background:#ff7265"></i>Fatigue</span></div>
     <div id="chart" tabindex="0" role="img" aria-label="Fitness, form and fatigue by week"><svg></svg><div id="tipbox" hidden></div></div>
     <h3>What you built</h3><table class="log">${C.STATS.map(k => `<tr><td>${names[k]}</td><td></td><td>${c.from[k].toFixed(1)} to ${c.to[k].toFixed(1)}</td></tr>`).join('')}</table>
     ${mine.length ? `<details><summary>Every race</summary><table class="log"><tr><th>Week</th><th>Event</th><th></th></tr>${mine.map(([r, s]) => `<tr><td>${r.week}</td><td>${evName(evById(s.id))}<small>${ord(s.place)}${s.pb ? ', best time' : ''}</small></td><td>${S.formatTime(s.time)}</td></tr>`).join('')}</table></details>` : ''}
@@ -452,15 +468,15 @@ function review(b, i, back) {
 }
 function drawCurves(L) {
   const box = $('chart'), svg = box.querySelector('svg'), tip = $('tipbox'), H = 230, l = 30, rgt = 10, t = 10, b = 26; let W, at = L.length - 1;
-  const X = i => l + (W - l - rgt) * i / (L.length - 1), Y = v => t + (H - t - b) * (1 - v / 100), series = [['fat', '#d8352a', 'Fatigue'], ['fit', '#0a78c2', 'Fitness'], ['form', '#7a3fb0', 'Form']];
+  const X = i => l + (W - l - rgt) * i / (L.length - 1), Y = v => t + (H - t - b) * (1 - v / 100), series = [['fat', '#ff7265', 'Fatigue'], ['fit', '#4cc3ff', 'Fitness'], ['form', '#d0a6ff', 'Form']];
   const draw = () => {
     W = box.clientWidth; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
-    svg.innerHTML = [0, 25, 50, 75, 100].map(v => `<line x1="${l}" x2="${W - rgt}" y1="${Y(v)}" y2="${Y(v)}" stroke="#dbe8ec"/><text x="${l - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join('')
-      + [[0, 'Sep', 'start'], [T.INVITE, 'Invite', 'middle'], [T.CONF, 'Conf', L.length - 1 > T.CONF ? 'middle' : 'end']].filter(m => m[0] < L.length).map(([w, text, anchor]) => `<line x1="${X(w)}" x2="${X(w)}" y1="${t}" y2="${H - b}" stroke="#dbe8ec"/><text x="${X(w)}" y="${H - 6}" text-anchor="${anchor}">${text}</text>`).join('')
+    svg.innerHTML = [0, 25, 50, 75, 100].map(v => `<line x1="${l}" x2="${W - rgt}" y1="${Y(v)}" y2="${Y(v)}" stroke="#1d3f5a"/><text x="${l - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join('')
+      + [[0, 'Sep', 'start'], [T.INVITE, 'Invite', 'middle'], [T.CONF, 'Conf', L.length - 1 > T.CONF ? 'middle' : 'end']].filter(m => m[0] < L.length).map(([w, text, anchor]) => `<line x1="${X(w)}" x2="${X(w)}" y1="${t}" y2="${H - b}" stroke="#1d3f5a"/><text x="${X(w)}" y="${H - 6}" text-anchor="${anchor}">${text}</text>`).join('')
       + series.map(([k, c]) => `<polyline fill="none" stroke="${c}" stroke-width="${k === 'form' ? 3 : 2}" stroke-linejoin="round" points="${L.map((d, i) => X(i) + ',' + Y(d[k])).join(' ')}"/>`).join('') + '<g id="cross"></g>';
   };
   const point = i => { at = S.clamp(i, 0, L.length - 1); const d = L[at];
-    $('cross').innerHTML = `<line x1="${X(at)}" x2="${X(at)}" y1="${t}" y2="${H - b}" stroke="#062b3f"/>` + series.map(([k, c]) => `<circle cx="${X(at)}" cy="${Y(d[k])}" r="5" fill="${c}" stroke="#fff" stroke-width="2"/>`).join('');
+    $('cross').innerHTML = `<line x1="${X(at)}" x2="${X(at)}" y1="${t}" y2="${H - b}" stroke="#f4fbff"/>` + series.map(([k, c]) => `<circle cx="${X(at)}" cy="${Y(d[k])}" r="5" fill="${c}" stroke="#0a2031" stroke-width="2"/>`).join('');
     tip.hidden = false; tip.innerHTML = `<b>${d.week ? 'Week ' + d.week : 'Start'}</b>${d.what ? `<span>${d.what}</span>` : ''}` + [series[1], series[2], series[0]].map(([k, c, n]) => `<span><i style="background:${c}"></i><b>${d[k].toFixed(0)}</b> ${n}</span>`).join('');
     tip.style.left = S.clamp(X(at) + (at > L.length / 2 ? -tip.offsetWidth - 10 : 10), 0, W - tip.offsetWidth) + 'px'; };
   draw(); const sized = new ResizeObserver(() => { if (!box.isConnected) return sized.disconnect(); draw(); tip.hidden = true; }); sized.observe(box);
@@ -492,8 +508,8 @@ function pause() {
   show(`<h2>Paused</h2><p>Skipping swims the rest of the race straight to the result.</p><div class="row">${btn('go', 'Resume')}${btn('quit', 'Skip to finish', true)}</div>`, '', { go: pause, quit: skipRace });
 }
 function camera() { const v = ['tv', 'chase', 'top']; world.view = save.view = v[(v.indexOf(world.view) + 1) % 3]; store(); }
-function sound() { save.sound = !save.sound; store(); if (master) master.gain.value = save.sound ? .5 : 0; $('bsound').textContent = save.sound ? 'Sound on' : 'Sound off'; }
-$('bsound').textContent = save.sound ? 'Sound on' : 'Sound off';
+function sound() { save.sound = !save.sound; store(); if (master) master.gain.value = save.sound ? .5 : 0; $('bsound').classList.toggle('off', !save.sound); }
+$('bsound').classList.toggle('off', !save.sound);
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return; const k = e.key.toLowerCase();
   if (!G) return;
@@ -511,11 +527,13 @@ addEventListener('resize', () => world.resize());
 /* ---------- Loop ---------- */
 let last = performance.now();
 function tick(now) {
-  const dt = Math.min(.05, (now - last) / 1000); last = now;
-  if (!paused) { if (G) { const n = G.mode === 'race' ? save.speed : 1; for (let i = 0; i < n && G; i++) updateRace(dt); } else { world.wakes.forEach(w => { w.w *= .95; }); world.aim({ mode: 'orbit' }, dt); } world.render(dt); }
+  const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;   // the first frame can carry a time from before loading finished
+  if (!paused) { if (G) { const n = G.mode === 'race' ? save.speed : 1; for (let i = 0; i < n && G; i++) updateRace(dt); } else { world.wakes.forEach(w => { w.w *= .95; }); if (stage) stage.lanes.forEach(l => world.placeSwimmer(world.actor(l, 0), FREE, dt)); world.aim({ mode: stage ? stage.mode : 'orbit', cut: tick.was !== (stage ? stage.mode : 'orbit') }, dt); tick.was = stage ? stage.mode : 'orbit'; } if (G) tick.was = null; world.frame(G ? '' : ui.querySelector('.bare') ? 'title' : 'panel', dt); world.render(dt); }
   requestAnimationFrame(tick);
 }
 /* Hook for automated tests: drives the same code paths as a person. */
 window.__game = { start: startRace, get race() { return G && G.race; }, get mode() { return G && G.mode; }, skipIntro, skipRace, setSpeed, world, step: dt => { if (G) updateRace(dt); world.render(dt); }, hold: v => { paused = v; } };
 home(); requestAnimationFrame(tick);
+/* The banners and scoreboard are drawn with these fonts, so draw them again once the fonts are in. */
+if (document.fonts) Promise.all(['italic 800 60px', '700 42px'].map(f => document.fonts.load(f + ' "Barlow Condensed"'))).then(() => { const n = world.banText || 'SWIMMING RPG'; world.banText = ''; world.banner(n); if (!G) world.drawBoard('SWIMMING RPG', []); }).catch(() => {});
 }

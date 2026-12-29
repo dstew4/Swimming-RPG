@@ -10,7 +10,7 @@ I swam Division I at Notre Dame, so the training model follows how swimmers actu
 
 ## Run it locally
 
-Clone the repo and open `index.html` in a modern browser. There is nothing to install or build.
+Clone the repo and open `index.html` in a modern browser. There is nothing to install or build. The typefaces in `fonts/` are Barlow and Barlow Condensed (SIL Open Font License).
 
 ```bash
 git clone https://github.com/dstew4/Swimming-RPG.git

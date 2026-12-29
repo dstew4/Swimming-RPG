@@ -21,13 +21,13 @@ class World {
     const r = this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
     this.scene = new T.Scene();
-    this.air = new T.Color(0x9fd3e6); this.deep = new T.Color(0x0a86ad);
+    this.air = new T.Color(0x071a2a); this.deep = new T.Color(0x07608a);
     this.scene.background = this.air.clone();
     this.scene.fog = new T.Fog(this.air.clone(), 45, 130);
     this.camera = new T.PerspectiveCamera(50, 1, .05, 220);
     this.camPos = new T.Vector3(H, 12, 30); this.camAt = new T.Vector3(H, 0, 0);
-    this.buildSky(); this.scene.add(new T.HemisphereLight(0xffffff, 0x4bb8d0, 1.25));
-    const sun = new T.DirectionalLight(0xfff4e0, 2.1); sun.position.set(12, 30, 16); this.scene.add(sun);
+    this.buildSky(); this.scene.add(new T.HemisphereLight(0xfff2e4, 0x6f98a8, .9));
+    const sun = new T.DirectionalLight(0xffe6cc, 2.35); sun.position.set(12, 30, 16); this.scene.add(sun);
     this.time = { value: 0 }; this.hype = { value: .2 }; this.view = 'tv'; this.shake = 0;
     this.buildPool(); this.buildWater(); this.buildLanes(); this.buildArena(); this.buildSplash();
     // One lane, up to four bodies: a relay needs the one swimming, the one on the block and the ones who are done.
@@ -52,7 +52,7 @@ class World {
   }
   buildPool() {
     const floor = new T.ShaderMaterial({
-      uniforms: { t: this.time, fogc: { value: new T.Color(0x0a86ad) }, near: { value: 40 }, far: { value: 130 } },
+      uniforms: { t: this.time, fogc: { value: new T.Color(0x07608a) }, near: { value: 40 }, far: { value: 130 } },
       vertexShader: `varying vec3 w;varying float dep;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;vec4 v=viewMatrix*p;dep=-v.z;gl_Position=projectionMatrix*v;}`,
       fragmentShader: `uniform float t,near,far;uniform vec3 fogc;varying vec3 w;varying float dep;${NOISE}
       float box(vec2 p,vec2 c,vec2 h){vec2 d=abs(p-c)-h;return 1.-smoothstep(0.,.03,max(d.x,d.y));}
@@ -108,7 +108,7 @@ class World {
         vec3 r=reflect(-v,n);r.y=max(r.y,.02);
         vec2 q=p+r.xz*(15./r.y);
         float panel=smoothstep(.72,.8,abs(fract(q.x/7.)-.5)*2.)*step(abs(q.y),24.)*step(abs(q.x-12.5),29.);
-        vec3 refl=mix(vec3(.30,.66,.80),vec3(1.,.99,.94),panel);
+        vec3 refl=mix(vec3(.02,.10,.18),vec3(1.,.99,.94),panel);
         vec3 c=mix(vec3(.02,.55,.72),refl,clamp(fr*1.25+panel*.20,0.,1.));
         float a=.26+clamp(fr*1.5,0.,.62)+panel*.24;
         float nf=noise(p*vec2(7.,9.)+vec2(t*.8,0.))*.6+noise(p*21.-t)*.4;
@@ -145,9 +145,9 @@ class World {
   buildArena() {
     const S = this.scene, std = (color, r) => new T.MeshStandardMaterial({ color, roughness: r ?? .8 });
     const box = (w, h, d, mat, x, y, z) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); S.add(m); return m; };
-    const deck = std(0x9fb9c4, .7), edge = std(0xffffff), steel = std(0x2d3f4c, .4);
-    box(12, .5, 34, deck, -6, .05, 0); box(12, .5, 34, deck, L + 6, .05, 0);
-    box(L, .5, 7, deck, H, .05, -13.5); box(L, .5, 7, deck, H, .05, 13.5);
+    const deck = std(0x2b4456, .45), edge = std(0xffffff), steel = std(0x1b2a36, .4);
+    box(12, .5, 34, deck, -6.02, .05, 0); box(12, .5, 34, deck, L + 6.02, .05, 0);
+    box(L, .5, 7, deck, H, .05, -13.52); box(L, .5, 7, deck, H, .05, 13.52);
     // Blocks
     for (let l = 1; l <= 8; l++) {
       const z = laneZ(l);
@@ -170,7 +170,7 @@ class World {
       }
     }
     // Stands and crowd
-    const conc = std(0x7f9dab), seats = [];
+    const conc = std(0x1a2f3f), seats = [];
     const stand = (along, x0, x1, base, dir) => {
       for (let r = 0; r < 9; r++) {
         const off = base + r * 1.0, y = .9 + r * .62, len = x1 - x0, mid = (x0 + x1) / 2;
@@ -194,18 +194,26 @@ class World {
           diffuseColor.rgb=vR.x>.905-(vR.y+.19)*.75?vH:vR.x>.655-max(0.,-vR.y-.05)*.3?vS:arm&&az>.37?vS:vR.x>-.03||arm?vT:vR.x>-1.?vL:vec3(.85);`);
       };
       const m = new T.InstancedMesh(g, mat, n), o = new T.Object3D(); m.frustumCulled = false;
-      mine.forEach((p, i) => { o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3] + (Math.random() - .5) * .5; o.scale.setScalar(.88 + Math.random() * .14); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, wear ? c.set(wear) : pick(shirts)); pick(skins).toArray(A.array, i * 3); (wear ? c.set(0x1b2530) : pick(legs)).toArray(P.array, i * 3); pick(hair).toArray(R.array, i * 3); });
+      mine.forEach((p, i) => { o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3] + (Math.random() - .5) * .5; o.scale.setScalar(.88 + Math.random() * .14); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, wear ? c.set(wear) : pick(shirts).multiplyScalar(.42)); pick(skins).multiplyScalar(wear ? 1 : .45).toArray(A.array, i * 3); (wear ? c.set(0x1b2530) : pick(legs)).toArray(P.array, i * 3); pick(hair).toArray(R.array, i * 3); });
       S.add(m);
     });
     people('low', seats, true);
     // Two timers a lane, in white.
     const timers = []; for (const l of [1, 2, 3, 4, 7, 8]) timers.push([-1.0, .3, laneZ(l) - .85, 0], [-1.6, .3, laneZ(l) - 1.05, 0]); people('mid', timers, false, 0xf6f8fa);
+    // Phones going off in the stands. More of them when it gets loud.
+    if (!matchMedia('(prefers-reduced-motion:reduce)').matches) {
+      const g = new T.BufferGeometry(), at = seats.filter((_, i) => i % 4 === 0).flatMap(p => [p[0], p[1] + 1.35, p[2]]); g.setAttribute('position', new T.Float32BufferAttribute(at, 3));
+      const f = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { t: this.time, hype: this.hype },
+        vertexShader: 'uniform float t,hype;varying float k;void main(){float id=position.x*7.31+position.z*3.17+position.y*5.7,s=floor(t*9.+fract(id)*9.);k=step(.9988-hype*.012,fract(sin(id*12.9+s*78.2)*43758.5));vec4 v=modelViewMatrix*vec4(position,1.);gl_PointSize=k*260./-v.z;gl_Position=projectionMatrix*v;}',
+        fragmentShader: 'varying float k;void main(){if(k<.5)discard;float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(vec3(.95,.98,1.)*pow(max(0.,1.-d),2.2)*1.6,1.);}' })); f.frustumCulled = false; S.add(f);
+    }
     // Barrier banners
-    const ban = this.ban = new T.MeshBasicMaterial({ map: this.label('SWIMMING RPG', '#0b4f8a', '#ffffff', 1024, 96, 74) });
+    const ban = this.ban = new T.MeshBasicMaterial({ map: this.label('SWIMMING RPG', '#0a3a5c', '#ffffff', 1024, 96, 74) });
     for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(10, .95), ban); m.position.set(i * 10 - 2.5, .8, s * 16.9); if (s > 0) m.rotation.y = PI; S.add(m); }
+    { const m = new T.Mesh(new T.PlaneGeometry(40, 3.75), ban); m.position.set(-15.6, 6.2, 0); m.rotation.y = PI / 2; S.add(m); }
     // Shell: far walls and roof lights
-    const wall = std(0xa9cfdc); box(66, 26, .5, wall, 16.5, 11, -28); box(66, 26, .5, wall, 16.5, 11, 28); box(.5, 26, 58, wall, L + 24, 11, 0); box(.5, 26, 58, wall, -16, 11, 0);
-    box(66, .5, 58, std(0x8fbccb), 16.5, 20, 0);
+    const wall = std(0x0f2536); box(66, 26, .5, wall, 16.5, 11, -28); box(66, 26, .5, wall, 16.5, 11, 28); box(.5, 26, 58, wall, L + 24, 11, 0); box(.5, 26, 58, wall, -16, 11, 0);
+    box(66, .5, 58, std(0x0a1b29), 16.5, 20, 0);
     const lamp = new T.MeshBasicMaterial({ color: 0xffffff });
     for (let i = -1; i < 7; i++) box(1.2, .2, 46, lamp, i * 7 + 1, 19.6, 0);
     // Scoreboard
@@ -219,15 +227,15 @@ class World {
   /* The barriers around the pool carry the team's name. */
   banner(text) {
     text = text.toUpperCase(); if (text === this.banText) return; this.banText = text;
-    this.ban.map.dispose(); this.ban.map = this.label(text, '#0b4f8a', '#ffffff', 1024, 96, text.length > 20 ? 64 : 74);
+    this.ban.map.dispose(); this.ban.map = this.label(text, '#0a3a5c', '#ffffff', 1024, 96, text.length > 20 ? 64 : 74);
   }
   drawBoard(title, rows) {
     const x = this.board.getContext('2d'), F = '"Barlow Condensed", "Arial Narrow", sans-serif';
-    x.fillStyle = '#062b3f'; x.fillRect(0, 0, 1024, 512); x.fillStyle = '#ffce1f'; x.fillRect(0, 0, 1024, 72);
+    x.fillStyle = '#04121f'; x.fillRect(0, 0, 1024, 512); x.fillStyle = '#ffce1f'; x.fillRect(0, 0, 1024, 72);
     x.fillStyle = '#062b3f'; x.font = `italic 800 52px ${F}`; x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillText(title, 24, 38);
     rows.slice(0, 8).forEach((r, i) => { const y = 100 + i * 54;
-      if (r.you) { x.fillStyle = '#0e7f9e'; x.fillRect(0, y - 26, 1024, 52); }
-      x.fillStyle = '#fff'; x.font = `700 42px ${F}`; x.textAlign = 'left'; x.fillText(i + 1, 24, y); x.fillText(r.name, 90, y, 640); x.textAlign = 'right'; x.fillText(r.right, 1000, y); });
+      if (r.you) { x.fillStyle = '#ffce1f'; x.fillRect(0, y - 26, 1024, 52); }
+      x.fillStyle = r.you ? '#062b3f' : '#fff'; x.font = `700 42px ${F}`; x.textAlign = 'left'; x.fillText(i + 1, 24, y); x.fillText(r.name, 90, y, 640); x.textAlign = 'right'; x.fillText(r.right, 1000, y); });
     this.boardTex.needsUpdate = true;
   }
   buildSplash() {
@@ -249,6 +257,12 @@ class World {
   resize() {
     const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.fov = w < h ? 68 : 50; this.camera.updateProjectionMatrix();
+  }
+  /* Menus cover part of the picture, so the middle of the shot moves to what is still showing: above the sheet on a phone, right of the panel on a desktop. */
+  frame(menu, dt) {
+    const w = innerWidth, h = innerHeight, k = 1 - Math.exp(-5 * dt), to = menu === 'panel' ? (w <= 760 ? [0, .31] : [-.23, 0]) : menu === 'title' ? (w <= 760 ? [0, .24] : [-.2, 0]) : [0, 0], o = this.off || (this.off = to.slice());
+    o[0] += (to[0] - o[0]) * k; o[1] += (to[1] - o[1]) * k;
+    if (Math.abs(o[0]) + Math.abs(o[1]) < .002) { if (this.camera.view && this.camera.view.enabled) this.camera.clearViewOffset(); } else this.camera.setViewOffset(w, h, o[0] * w, o[1] * h, w, h);
   }
   line(show, d) { this.pace.visible = show && d > .5; if (show) this.pace.position.x = d % (2 * L) > L ? 2 * L - d % (2 * L) : d % (2 * L); }
 
@@ -333,6 +347,8 @@ class World {
     const tall = innerHeight > innerWidth; let rate = 3.2;
     const z = laneZ(4);
     if (f.mode === 'orbit') { p.set(H + Math.cos(t * .05 + 2.2) * 15, 6.5 + Math.sin(t * .11) * 1.5, 14 * Math.sin(t * .05 + 2.2) * .4 + 11); a.set(H + Math.cos(t * .05 + 2.2) * 6, 0, -4); rate = 1; }
+    else if (f.mode === 'team') { const s = Math.sin(t * .16); p.set(tall ? 4.4 : 4.2, 2.35, (tall ? 11.8 : 11) + s * .9); a.set(tall ? -.7 : -.9, tall ? 1.55 : 1.35, 4.6 + s * .4); rate = 1.6; }
+    else if (f.mode === 'solo') { const s = Math.sin(t * .22); p.set(tall ? 2.75 : 3.5, tall ? 2.25 : 1.75, z + 1 + s * .5); a.set(-.3, tall ? 2.14 : 1.5, z); rate = 2.6; }
     else if (f.mode === 'intro') { p.set(4.6, 1.5, z + mix(6.5, 2.4, f.k)); a.set(-.6, .95, z + mix(3, -.2, f.k)); rate = 2; }
     else if (f.mode === 'set') { p.set(-3.6, 2.5, z + 2.6); a.set(5, .1, z - .5); rate = 2.4; }
     else if (f.mode === 'finish') { p.set(f.x - f.dir * 3.7, 1.25, z + 2.5); a.set(f.x - f.dir * .3, .15, z); rate = 2; }
